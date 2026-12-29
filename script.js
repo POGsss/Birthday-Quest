@@ -60,6 +60,7 @@ const ITEM_DETAILS = {
 };
 
 const STORAGE_KEY = "birthday23_custom_level_v1";
+const SCENES_STORAGE_KEY = "birthday23_scenes_v1";
 
 const DEFAULT_LEVEL = {
   spawn: { x: 0, y: 0 },
@@ -209,12 +210,22 @@ document.addEventListener("DOMContentLoaded", () => {
   const buttonIcons = document.querySelectorAll(".inventory-container .button-icon");
 
   const inventoryContainer = document.getElementById("inventoryContainer");
+  const sceneButton = document.getElementById("sceneButton");
+  const sceneButtonText = document.getElementById("sceneButtonText");
+  const resetOverlay = document.getElementById("resetOverlay");
+  const confirmResetBtn = document.getElementById("confirmResetBtn");
+  const cancelResetBtn = document.getElementById("cancelResetBtn");
+  const scenesOverlay = document.getElementById("scenesOverlay");
+  const sceneList = document.getElementById("sceneList");
+  const newSceneInput = document.getElementById("newSceneInput");
+  const saveNewSceneBtn = document.getElementById("saveNewSceneBtn");
+  const closeScenesBtn = document.getElementById("closeScenesBtn");
   const editorPanel = document.getElementById("editorPanel");
   const editorPalette = document.getElementById("editorPalette");
-  const editorTestBtn = document.getElementById("editorTestBtn");
-  const editorUndoBtn = document.getElementById("editorUndoBtn");
-  const editorDeleteBtn = document.getElementById("editorDeleteBtn");
+  const editorSelectBtn = document.getElementById("editorSelectBtn");
   const editorCopyBtn = document.getElementById("editorCopyBtn");
+  const editorTestBtn = document.getElementById("editorTestBtn");
+  const editorDeleteBtn = document.getElementById("editorDeleteBtn");
   const editorResetBtn = document.getElementById("editorResetBtn");
   const editorToolButtons = [
     ...editorPalette.querySelectorAll("[data-tool]"),
@@ -252,6 +263,14 @@ document.addEventListener("DOMContentLoaded", () => {
     pauseOverlay.setAttribute("aria-hidden", "true");
     controlsOverlay.classList.remove("show");
     controlsOverlay.setAttribute("aria-hidden", "true");
+    if (resetOverlay) {
+      resetOverlay.classList.remove("show");
+      resetOverlay.setAttribute("aria-hidden", "true");
+    }
+    if (scenesOverlay) {
+      scenesOverlay.classList.remove("show");
+      scenesOverlay.setAttribute("aria-hidden", "true");
+    }
   }
 
   const DIALOG_TIMEOUT_MS = 5000;
@@ -405,16 +424,37 @@ document.addEventListener("DOMContentLoaded", () => {
           panel: editorPanel,
           palette: editorPalette,
           inventory: inventoryContainer,
+          titleEl: title,
+          sceneBtn: sceneButton,
+          sceneBtnText: sceneButtonText,
+          resetOverlay,
+          confirmResetBtn,
+          cancelResetBtn,
+          scenesOverlay,
+          sceneList,
+          newSceneInput,
+          saveNewSceneBtn,
+          closeScenesBtn,
           pauseBtn: pauseButton,
-          testBtn: editorTestBtn,
-          undoBtn: editorUndoBtn,
-          deleteBtn: editorDeleteBtn,
+          selectBtn: editorSelectBtn,
           copyBtn: editorCopyBtn,
+          testBtn: editorTestBtn,
+          deleteBtn: editorDeleteBtn,
           resetBtn: editorResetBtn,
           toolButtons: editorToolButtons,
         },
         startInEditor,
         onTogglePause: () => {
+          if (resetOverlay && resetOverlay.classList.contains("show")) {
+            resetOverlay.classList.remove("show");
+            resetOverlay.setAttribute("aria-hidden", "true");
+            return;
+          }
+          if (scenesOverlay && scenesOverlay.classList.contains("show")) {
+            scenesOverlay.classList.remove("show");
+            scenesOverlay.setAttribute("aria-hidden", "true");
+            return;
+          }
           if (controlsOverlay.classList.contains("show")) {
             controlsOverlay.classList.remove("show");
             controlsOverlay.setAttribute("aria-hidden", "true");
@@ -507,6 +547,7 @@ document.addEventListener("DOMContentLoaded", () => {
       activeButton = null;
     }
     title.classList.remove("show");
+    sceneButton.classList.remove("show");
     pauseButton.classList.remove("show");
     editorResetBtn.classList.remove("show");
     buttonIcons.forEach((btn) => btn.classList.remove("show", "active"));
@@ -552,9 +593,51 @@ function initGame(canvas, callbacks) {
   const GRID_SIZE = 20;
   const MAX_UNDO = 30;
 
-  let levelData = loadSavedLevel();
+  // Multi-scene store persisted in localStorage
+  function loadSceneStore() {
+    try {
+      const raw = localStorage.getItem(SCENES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+          const cleanScenes = parsed.scenes.map((s, idx) => ({
+            id: typeof s.id === "string" && s.id ? s.id : `scene_${idx + 1}`,
+            name: typeof s.name === "string" && s.name.trim() ? s.name.trim() : `Scene ${idx + 1}`,
+            data: sanitizeLevelData(s.data),
+          }));
+          const activeId = cleanScenes.some((s) => s.id === parsed.activeSceneId)
+            ? parsed.activeSceneId
+            : cleanScenes[0].id;
+          return { activeSceneId: activeId, scenes: cleanScenes };
+        }
+      }
+    } catch (err) {
+      console.warn("Could not load saved scenes.", err);
+    }
+    // Migrate existing single custom level into Scene 1
+    return {
+      activeSceneId: "scene_1",
+      scenes: [{ id: "scene_1", name: "Scene 1", data: loadSavedLevel() }],
+    };
+  }
+
+  function saveSceneStore() {
+    try {
+      localStorage.setItem(SCENES_STORAGE_KEY, JSON.stringify(sceneStore));
+    } catch (err) {
+      console.warn("Could not save scenes.", err);
+    }
+  }
+
+  const sceneStore = loadSceneStore();
+  function getActiveScene() {
+    return sceneStore.scenes.find((s) => s.id === sceneStore.activeSceneId) || sceneStore.scenes[0];
+  }
+
+  let levelData = cloneLevelData(getActiveScene().data);
   let runtime = buildRuntime(levelData);
   const undoStack = [];
+  const redoStack = [];
 
   function detectRooms(walls, blocks, doors) {
     const solids = [
@@ -833,7 +916,8 @@ function initGame(canvas, callbacks) {
   let editorCamY = levelData.spawn.y;
   let editorZoom = 1;
   let selectedRef = null; // { kind, id }
-  let dragAction = null; // pan | move | draw
+  let selectedRefs = []; // multi-select array of { kind, id }
+  let dragAction = null; // pan | move | draw | marquee
   let cursorWorldX = 0;
   let cursorWorldY = 0;
   let cursorSnappedX = 0;
@@ -901,8 +985,21 @@ function initGame(canvas, callbacks) {
     if (editorUI.resetBtn) {
       editorUI.resetBtn.classList.toggle("show", inEdit);
     }
+    if (editorUI.titleEl) {
+      editorUI.titleEl.classList.toggle("show", !inEdit);
+    }
+    if (editorUI.sceneBtn) {
+      editorUI.sceneBtn.classList.toggle("show", inEdit);
+      if (editorUI.sceneBtnText) {
+        const active = getActiveScene();
+        editorUI.sceneBtnText.textContent = active ? active.name : "Scene 1";
+      }
+    }
+    if (editorUI.selectBtn) {
+      editorUI.selectBtn.classList.toggle("active", editorTool === "select" && inEdit);
+    }
     if (editorUI.deleteBtn) {
-      editorUI.deleteBtn.classList.toggle("active", editorTool === "erase");
+      editorUI.deleteBtn.classList.toggle("active", editorTool === "erase" && inEdit);
     }
     editorUI.testBtn.classList.toggle("active", editorSubMode === "playtest");
     editorUI.toolButtons.forEach((btn) => {
@@ -910,10 +1007,32 @@ function initGame(canvas, callbacks) {
     });
   }
 
+  function isRefSelected(kind, id) {
+    return selectedRefs.some((r) => r.kind === kind && r.id === id);
+  }
+
+  function clearSelection() {
+    selectedRef = null;
+    selectedRefs = [];
+  }
+
+  function syncPrimarySelection() {
+    selectedRef = selectedRefs.length > 0 ? selectedRefs[0] : null;
+  }
+
+  function setSingleSelection(ref) {
+    if (!ref) {
+      clearSelection();
+      return;
+    }
+    selectedRefs = [{ kind: ref.kind, id: ref.id }];
+    selectedRef = selectedRefs[0];
+  }
+
   function setEditorTool(tool) {
     editorTool = editorTool === tool && tool !== "select" ? "select" : tool;
     if (editorTool !== "select") {
-      selectedRef = null;
+      clearSelection();
     }
     updateEditorToolbarUI();
   }
@@ -923,6 +1042,7 @@ function initGame(canvas, callbacks) {
     if (undoStack.length > MAX_UNDO) {
       undoStack.shift();
     }
+    redoStack.length = 0;
   }
 
   // Automatically merge any 2 touching/overlapping walls that share the same axis & thickness
@@ -960,6 +1080,11 @@ function initGame(canvas, callbacks) {
 
   function commitLevelChange() {
     mergeAdjacentWalls(levelData.walls);
+    const active = getActiveScene();
+    if (active) {
+      active.data = cloneLevelData(levelData);
+      saveSceneStore();
+    }
     saveLevelData(levelData);
     runtime = buildRuntime(levelData);
     if (callbacks.onResetInventory) {
@@ -1071,11 +1196,43 @@ function initGame(canvas, callbacks) {
     return null;
   }
 
+  function getRefObject(ref) {
+    if (!ref) return null;
+    if (ref.kind === "spawn") return levelData.spawn;
+    const list = findDataArray(ref.kind);
+    return list ? list.find((item) => item.id === ref.id) || null : null;
+  }
+
   function getSelectedObject() {
-    if (!selectedRef) return null;
-    if (selectedRef.kind === "spawn") return levelData.spawn;
-    const list = findDataArray(selectedRef.kind);
-    return list ? list.find((item) => item.id === selectedRef.id) || null : null;
+    return getRefObject(selectedRef);
+  }
+
+  function getObjectBounds(ref, obj) {
+    if (!ref || !obj) return null;
+    if (ref.kind === "box") return { x: obj.x - 26, y: obj.y - 26, w: 52, h: 48 };
+    if (ref.kind === "note") return { x: obj.x - 22, y: obj.y - 14, w: 44, h: 32 };
+    if (ref.kind === "spawn") return { x: obj.x - 24, y: obj.y - 24, w: 48, h: 48 };
+    return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
+  }
+
+  function findObjectsInRect(rx, ry, rw, rh) {
+    const hits = [];
+    const check = (kind, id, obj) => {
+      const b = getObjectBounds({ kind, id }, obj);
+      if (!b) return;
+      if (b.x <= rx + rw && b.x + b.w >= rx && b.y <= ry + rh && b.y + b.h >= ry) {
+        hits.push({ kind, id });
+      }
+    };
+    for (const w of levelData.walls) check("wall", w.id, w);
+    for (const b of levelData.blocks) check("block", b.id, b);
+    for (const r of levelData.ribbons) check("ribbon", r.id, r);
+    for (const d of levelData.doors) check("door", d.id, d);
+    for (const c of levelData.crates) check("crate", c.id, c);
+    for (const bx of levelData.boxes) check("box", bx.id, bx);
+    for (const n of levelData.notes) check("note", n.id, n);
+    check("spawn", "spawn", levelData.spawn);
+    return hits;
   }
 
   function hitTestEditorObject(wx, wy) {
@@ -1132,6 +1289,21 @@ function initGame(canvas, callbacks) {
     return null;
   }
 
+  function deleteSelectedObjects() {
+    const targets = selectedRefs.filter((r) => r.kind !== "spawn");
+    if (targets.length === 0) return false;
+    pushUndo();
+    for (const ref of targets) {
+      const list = findDataArray(ref.kind);
+      if (!list) continue;
+      const idx = list.findIndex((item) => item.id === ref.id);
+      if (idx !== -1) list.splice(idx, 1);
+    }
+    clearSelection();
+    commitLevelChange();
+    return true;
+  }
+
   function deleteEditorObject(ref) {
     if (!ref || ref.kind === "spawn") return false;
     const list = findDataArray(ref.kind);
@@ -1140,21 +1312,52 @@ function initGame(canvas, callbacks) {
     if (idx === -1) return false;
     pushUndo();
     list.splice(idx, 1);
-    if (selectedRef && selectedRef.kind === ref.kind && selectedRef.id === ref.id) {
-      selectedRef = null;
-    }
+    selectedRefs = selectedRefs.filter((r) => !(r.kind === ref.kind && r.id === ref.id));
+    syncPrimarySelection();
     commitLevelChange();
     return true;
   }
 
   function undoEditor() {
     if (undoStack.length === 0) return;
+    redoStack.push(cloneLevelData(levelData));
     levelData = undoStack.pop();
-    selectedRef = null;
+    clearSelection();
     commitLevelChange();
     if (editorOpen) {
       resetActorsToSpawn();
     }
+  }
+
+  function redoEditor() {
+    if (redoStack.length === 0) return;
+    undoStack.push(cloneLevelData(levelData));
+    levelData = redoStack.pop();
+    clearSelection();
+    commitLevelChange();
+    if (editorOpen) {
+      resetActorsToSpawn();
+    }
+  }
+
+  function duplicateSelectedObjects() {
+    const targets = selectedRefs.filter((r) => r.kind !== "spawn");
+    if (targets.length === 0) return false;
+    pushUndo();
+    const offset = GRID_SIZE * 2;
+    const newSelection = [];
+    for (const ref of targets) {
+      const src = getRefObject(ref);
+      const list = findDataArray(ref.kind);
+      if (!src || !list) continue;
+      const clone = { ...src, id: generateId(ref.kind), x: src.x + offset, y: src.y + offset };
+      list.push(clone);
+      newSelection.push({ kind: ref.kind, id: clone.id });
+    }
+    selectedRefs = newSelection;
+    syncPrimarySelection();
+    commitLevelChange();
+    return true;
   }
 
   function generateId(prefix) {
@@ -1169,62 +1372,373 @@ function initGame(canvas, callbacks) {
       });
     });
 
+    if (editorUI.selectBtn) {
+      editorUI.selectBtn.addEventListener("click", () => {
+        setEditorTool("select");
+      });
+    }
+
+    if (editorUI.copyBtn) {
+      editorUI.copyBtn.addEventListener("click", () => {
+        if (!isEditing()) return;
+        duplicateSelectedObjects();
+      });
+    }
+
     editorUI.testBtn.addEventListener("click", () => {
       togglePlaytest();
-    });
-
-    editorUI.undoBtn.addEventListener("click", () => {
-      undoEditor();
     });
 
     if (editorUI.deleteBtn) {
       editorUI.deleteBtn.addEventListener("click", () => {
         if (!isEditing()) return;
-        if (selectedRef && selectedRef.kind !== "spawn") {
-          deleteEditorObject(selectedRef);
+        if (selectedRefs.some((r) => r.kind !== "spawn")) {
+          deleteSelectedObjects();
           return;
         }
         setEditorTool("erase");
       });
     }
 
-    editorUI.copyBtn.addEventListener("click", () => {
-      const clean = sanitizeLevelData(levelData);
-      const code = `const DEFAULT_LEVEL = ${JSON.stringify(clean, null, 2)};`;
-      const flashCopied = () => {
-        editorUI.copyBtn.classList.add("active");
-        setTimeout(() => {
-          editorUI.copyBtn.classList.remove("active");
-        }, 650);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(flashCopied).catch(() => {
-          window.prompt("Copy this DEFAULT_LEVEL code:", code);
-        });
-      } else {
-        window.prompt("Copy this DEFAULT_LEVEL code:", code);
-      }
-    });
+    // Reset Map confirmation modal (replaces window.confirm)
+    const openResetModal = () => {
+      if (!editorUI.resetOverlay) return;
+      editorUI.resetOverlay.classList.add("show");
+      editorUI.resetOverlay.setAttribute("aria-hidden", "false");
+    };
+    const closeResetModal = () => {
+      if (!editorUI.resetOverlay) return;
+      editorUI.resetOverlay.classList.remove("show");
+      editorUI.resetOverlay.setAttribute("aria-hidden", "true");
+    };
 
-    editorUI.resetBtn.addEventListener("click", () => {
-      if (!window.confirm("Reset the map back to the default 4 gift boxes?")) return;
-      pushUndo();
-      levelData = cloneLevelData(DEFAULT_LEVEL);
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch (err) {
-        console.warn("Could not clear saved level.", err);
+    if (editorUI.resetOverlay) {
+      editorUI.resetOverlay.addEventListener("click", (e) => {
+        if (e.target === editorUI.resetOverlay) closeResetModal();
+      });
+    }
+    editorUI.resetBtn.addEventListener("click", openResetModal);
+    if (editorUI.cancelResetBtn) {
+      editorUI.cancelResetBtn.addEventListener("click", closeResetModal);
+    }
+    if (editorUI.confirmResetBtn) {
+      editorUI.confirmResetBtn.addEventListener("click", () => {
+        pushUndo();
+        levelData = cloneLevelData(DEFAULT_LEVEL);
+        const active = getActiveScene();
+        if (active) {
+          active.data = cloneLevelData(levelData);
+          saveSceneStore();
+        }
+        saveLevelData(levelData);
+        clearSelection();
+        runtime = buildRuntime(levelData);
+        resetActorsToSpawn();
+        editorCamX = levelData.spawn.x;
+        editorCamY = levelData.spawn.y;
+        if (callbacks.onResetInventory) {
+          callbacks.onResetInventory(totalGiftBoxes());
+        }
+        updateEditorCoordsUI();
+        closeResetModal();
+      });
+    }
+
+    // Scene Selector & Save New Scene Gallery Modal (with live mini map thumbnails)
+    let addingNewScene = false;
+    let renamingSceneId = null;
+
+    const drawSceneThumbnail = (thumbCanvas, scData) => {
+      const tw = 240;
+      const th = 160;
+      thumbCanvas.width = tw;
+      thumbCanvas.height = th;
+      const tctx = thumbCanvas.getContext("2d");
+      tctx.fillStyle = "#F6D1D8";
+      tctx.fillRect(0, 0, tw, th);
+
+      let minX = scData.spawn.x - 100;
+      let minY = scData.spawn.y - 80;
+      let maxX = scData.spawn.x + 100;
+      let maxY = scData.spawn.y + 80;
+      const expand = (x, y, w = 0, h = 0) => {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x + w > maxX) maxX = x + w;
+        if (y + h > maxY) maxY = y + h;
+      };
+      for (const w of scData.walls) expand(w.x, w.y, w.w, w.h);
+      for (const b of scData.blocks) expand(b.x, b.y, b.w, b.h);
+      for (const r of scData.ribbons) expand(r.x, r.y, r.w, r.h);
+      for (const d of scData.doors || []) expand(d.x, d.y, d.w, d.h);
+      for (const c of scData.crates) expand(c.x, c.y, c.w, c.h);
+      for (const bx of scData.boxes) expand(bx.x - 24, bx.y - 24, 48, 48);
+      for (const n of scData.notes) expand(n.x - 20, n.y - 16, 40, 32);
+
+      const pad = 40;
+      const spanX = Math.max(120, maxX - minX + pad * 2);
+      const spanY = Math.max(80, maxY - minY + pad * 2);
+      const scale = Math.min(tw / spanX, th / spanY);
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const tx = (x) => (x - cx) * scale + tw / 2;
+      const ty = (y) => (y - cy) * scale + th / 2;
+
+      tctx.fillStyle = "#FAE8EC";
+      for (const w of scData.walls) {
+        tctx.fillRect(tx(w.x), ty(w.y), Math.max(2, w.w * scale), Math.max(2, w.h * scale));
       }
-      selectedRef = null;
-      runtime = buildRuntime(levelData);
-      resetActorsToSpawn();
-      editorCamX = levelData.spawn.x;
-      editorCamY = levelData.spawn.y;
-      if (callbacks.onResetInventory) {
-        callbacks.onResetInventory(totalGiftBoxes());
+      tctx.fillStyle = "#C7B0B5";
+      for (const b of scData.blocks) {
+        tctx.fillRect(tx(b.x), ty(b.y), Math.max(2, b.w * scale), Math.max(2, b.h * scale));
       }
-      updateEditorCoordsUI();
-    });
+      tctx.fillStyle = "#D1193E";
+      for (const d of scData.doors || []) {
+        tctx.fillRect(tx(d.x), ty(d.y), Math.max(3, d.w * scale), Math.max(3, d.h * scale));
+      }
+      tctx.fillStyle = "#B51435";
+      for (const r of scData.ribbons) {
+        tctx.fillRect(tx(r.x), ty(r.y), Math.max(2, r.w * scale), Math.max(2, r.h * scale));
+      }
+      tctx.fillStyle = "#FFC756";
+      for (const c of scData.crates) {
+        tctx.fillRect(tx(c.x), ty(c.y), Math.max(3, c.w * scale), Math.max(3, c.h * scale));
+      }
+      for (const bx of scData.boxes) {
+        const px = tx(bx.x);
+        const py = ty(bx.y);
+        tctx.fillStyle = "#FFFFFF";
+        tctx.fillRect(px - 4, py - 4, 8, 8);
+        tctx.fillStyle = "#D1193E";
+        tctx.fillRect(px - 1, py - 4, 2, 8);
+      }
+      tctx.fillStyle = "#1E8E5A";
+      tctx.beginPath();
+      tctx.arc(tx(scData.spawn.x), ty(scData.spawn.y), 4, 0, Math.PI * 2);
+      tctx.fill();
+    };
+
+    const renderSceneList = () => {
+      if (!editorUI.sceneList) return;
+      editorUI.sceneList.innerHTML = "";
+      for (const sc of sceneStore.scenes) {
+        const isCurrent = sc.id === sceneStore.activeSceneId;
+        const card = document.createElement("div");
+        card.className = "scene-card" + (isCurrent ? " active" : "");
+
+        const thumb = document.createElement("canvas");
+        thumb.className = "scene-thumb";
+        drawSceneThumbnail(thumb, isCurrent ? levelData : sc.data);
+        card.appendChild(thumb);
+
+        const footer = document.createElement("div");
+        footer.className = "scene-card-footer";
+        if (renamingSceneId === sc.id) {
+          const rInput = document.createElement("input");
+          rInput.type = "text";
+          rInput.className = "scene-rename-input";
+          rInput.value = sc.name;
+          rInput.maxLength = 28;
+          let finished = false;
+          const commitRename = () => {
+            if (finished) return;
+            finished = true;
+            const nextName = rInput.value.trim();
+            if (nextName) {
+              sc.name = nextName;
+              saveSceneStore();
+            }
+            renamingSceneId = null;
+            updateEditorToolbarUI();
+            renderSceneList();
+          };
+          rInput.addEventListener("click", (ev) => ev.stopPropagation());
+          rInput.addEventListener("keydown", (ev) => {
+            ev.stopPropagation();
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              commitRename();
+            } else if (ev.key === "Escape") {
+              ev.preventDefault();
+              finished = true;
+              renamingSceneId = null;
+              renderSceneList();
+            }
+          });
+          rInput.addEventListener("blur", commitRename);
+          footer.appendChild(rInput);
+          setTimeout(() => {
+            rInput.focus();
+            rInput.select();
+          }, 0);
+        } else {
+          const label = document.createElement("span");
+          label.className = "scene-card-name";
+          label.textContent = sc.name;
+          label.addEventListener("dblclick", (ev) => {
+            ev.stopPropagation();
+            renamingSceneId = sc.id;
+            renderSceneList();
+          });
+          footer.appendChild(label);
+
+          const renameBtn = document.createElement("button");
+          renameBtn.className = "scene-rename-btn";
+          renameBtn.setAttribute("aria-label", `Rename ${sc.name}`);
+          renameBtn.title = "Rename";
+          renameBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="#D1193E" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>`;
+          renameBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            renamingSceneId = sc.id;
+            renderSceneList();
+          });
+          footer.appendChild(renameBtn);
+        }
+        card.appendChild(footer);
+
+        card.addEventListener("click", () => {
+          sceneStore.activeSceneId = sc.id;
+          saveSceneStore();
+          levelData = cloneLevelData(sc.data);
+          saveLevelData(levelData);
+          undoStack.length = 0;
+          redoStack.length = 0;
+          clearSelection();
+          runtime = buildRuntime(levelData);
+          resetActorsToSpawn();
+          editorCamX = levelData.spawn.x;
+          editorCamY = levelData.spawn.y;
+          if (callbacks.onResetInventory) {
+            callbacks.onResetInventory(totalGiftBoxes());
+          }
+          updateEditorToolbarUI();
+          closeScenesModal();
+        });
+
+        if (sceneStore.scenes.length > 1) {
+          const delBtn = document.createElement("button");
+          delBtn.className = "scene-delete-btn";
+          delBtn.setAttribute("aria-label", `Delete ${sc.name}`);
+          delBtn.textContent = "×";
+          delBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const idx = sceneStore.scenes.findIndex((s) => s.id === sc.id);
+            if (idx === -1) return;
+            sceneStore.scenes.splice(idx, 1);
+            if (sceneStore.activeSceneId === sc.id) {
+              const next = sceneStore.scenes[Math.max(0, idx - 1)];
+              sceneStore.activeSceneId = next.id;
+              levelData = cloneLevelData(next.data);
+              saveLevelData(levelData);
+              clearSelection();
+              runtime = buildRuntime(levelData);
+              resetActorsToSpawn();
+              editorCamX = levelData.spawn.x;
+              editorCamY = levelData.spawn.y;
+            }
+            saveSceneStore();
+            updateEditorToolbarUI();
+            renderSceneList();
+          });
+          card.appendChild(delBtn);
+        }
+
+        editorUI.sceneList.appendChild(card);
+      }
+
+      // "+ New Scene" gallery card (expands inline into a name input + Save button)
+      if (!addingNewScene) {
+        const addCard = document.createElement("button");
+        addCard.className = "scene-add-card";
+        addCard.innerHTML = `<span class="scene-add-plus">+</span><span>New Scene</span>`;
+        addCard.addEventListener("click", () => {
+          addingNewScene = true;
+          renderSceneList();
+        });
+        editorUI.sceneList.appendChild(addCard);
+      } else {
+        const form = document.createElement("div");
+        form.className = "scene-add-form";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "scene-input";
+        input.placeholder = `Scene ${sceneStore.scenes.length + 1}`;
+        input.maxLength = 28;
+        const saveBtn = document.createElement("button");
+        saveBtn.className = "scene-add-save-btn";
+        saveBtn.textContent = "Create";
+
+        const createScene = () => {
+          const name = input.value.trim() || `Scene ${sceneStore.scenes.length + 1}`;
+          const newScene = {
+            id: generateId("scene"),
+            name,
+            data: cloneLevelData(DEFAULT_LEVEL),
+          };
+          sceneStore.scenes.push(newScene);
+          sceneStore.activeSceneId = newScene.id;
+          levelData = cloneLevelData(newScene.data);
+          saveSceneStore();
+          saveLevelData(levelData);
+          undoStack.length = 0;
+          redoStack.length = 0;
+          clearSelection();
+          runtime = buildRuntime(levelData);
+          resetActorsToSpawn();
+          editorCamX = levelData.spawn.x;
+          editorCamY = levelData.spawn.y;
+          if (callbacks.onResetInventory) {
+            callbacks.onResetInventory(totalGiftBoxes());
+          }
+          addingNewScene = false;
+          updateEditorToolbarUI();
+          renderSceneList();
+        };
+
+        saveBtn.addEventListener("click", createScene);
+        input.addEventListener("keydown", (e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            createScene();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            addingNewScene = false;
+            renderSceneList();
+          }
+        });
+
+        form.appendChild(input);
+        form.appendChild(saveBtn);
+        editorUI.sceneList.appendChild(form);
+        setTimeout(() => input.focus(), 0);
+      }
+    };
+
+    const openScenesModal = () => {
+      if (!editorUI.scenesOverlay || !isEditing()) return;
+      addingNewScene = false;
+      renamingSceneId = null;
+      renderSceneList();
+      editorUI.scenesOverlay.classList.add("show");
+      editorUI.scenesOverlay.setAttribute("aria-hidden", "false");
+    };
+    const closeScenesModal = () => {
+      if (!editorUI.scenesOverlay) return;
+      addingNewScene = false;
+      renamingSceneId = null;
+      editorUI.scenesOverlay.classList.remove("show");
+      editorUI.scenesOverlay.setAttribute("aria-hidden", "true");
+    };
+
+    if (editorUI.sceneBtn) {
+      editorUI.sceneBtn.addEventListener("click", openScenesModal);
+    }
+    if (editorUI.scenesOverlay) {
+      editorUI.scenesOverlay.addEventListener("click", (e) => {
+        if (e.target === editorUI.scenesOverlay) closeScenesModal();
+      });
+    }
   }
 
   // Initialize mission title & start intro
@@ -1557,9 +2071,24 @@ function initGame(canvas, callbacks) {
         togglePlaytest();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && code === "KeyZ" && !e.repeat && isEditing()) {
+      if ((e.ctrlKey || e.metaKey) && code === "KeyZ" && !e.shiftKey && !e.repeat && isEditing()) {
         e.preventDefault();
         undoEditor();
+        return;
+      }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        ((code === "KeyZ" && e.shiftKey) || code === "KeyY") &&
+        !e.repeat &&
+        isEditing()
+      ) {
+        e.preventDefault();
+        redoEditor();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && code === "KeyD" && !e.repeat && isEditing()) {
+        e.preventDefault();
+        duplicateSelectedObjects();
         return;
       }
       if (isEditing()) {
@@ -1568,9 +2097,9 @@ function initGame(canvas, callbacks) {
           setEditorTool(EDITOR_TOOL_KEYS[code]);
           return;
         }
-        if ((code === "Delete" || code === "Backspace") && !e.repeat && selectedRef) {
+        if ((code === "Delete" || code === "Backspace") && !e.repeat && selectedRefs.length > 0) {
           e.preventDefault();
-          deleteEditorObject(selectedRef);
+          deleteSelectedObjects();
           return;
         }
         if (
@@ -1681,20 +2210,44 @@ function initGame(canvas, callbacks) {
     if (editorTool === "select") {
       const hit = hitTestEditorObject(worldPt.x, worldPt.y);
       if (hit) {
-        selectedRef = { kind: hit.kind, id: hit.id };
+        if (e.shiftKey) {
+          if (isRefSelected(hit.kind, hit.id)) {
+            selectedRefs = selectedRefs.filter((r) => !(r.kind === hit.kind && r.id === hit.id));
+          } else {
+            selectedRefs.push({ kind: hit.kind, id: hit.id });
+          }
+          syncPrimarySelection();
+        } else if (!isRefSelected(hit.kind, hit.id)) {
+          setSingleSelection({ kind: hit.kind, id: hit.id });
+        }
+        const items = selectedRefs
+          .map((ref) => {
+            const o = getRefObject(ref);
+            return o ? { ref: { kind: ref.kind, id: ref.id }, origX: o.x, origY: o.y } : null;
+          })
+          .filter(Boolean);
+        if (items.length > 0) {
+          dragAction = {
+            type: "move",
+            items,
+            startWX: worldPt.x,
+            startWY: worldPt.y,
+            pushedUndo: false,
+            moved: false,
+          };
+          canvas.setPointerCapture(e.pointerId);
+        }
+      } else {
+        if (!e.shiftKey) clearSelection();
         dragAction = {
-          type: "move",
-          ref: { kind: hit.kind, id: hit.id },
-          startWX: worldPt.x,
-          startWY: worldPt.y,
-          origX: hit.obj.x,
-          origY: hit.obj.y,
-          pushedUndo: false,
-          moved: false,
+          type: "marquee",
+          startX: worldPt.x,
+          startY: worldPt.y,
+          currX: worldPt.x,
+          currY: worldPt.y,
+          additive: e.shiftKey,
         };
         canvas.setPointerCapture(e.pointerId);
-      } else {
-        selectedRef = null;
       }
       return;
     }
@@ -1799,11 +2352,9 @@ function initGame(canvas, callbacks) {
     }
 
     if (dragAction.type === "move") {
-      const obj = getSelectedObject();
-      if (!obj) return;
-      const dx = worldPt.x - dragAction.startWX;
-      const dy = worldPt.y - dragAction.startWY;
-      if (!dragAction.moved && Math.hypot(dx, dy) > 2) {
+      const rawDX = worldPt.x - dragAction.startWX;
+      const rawDY = worldPt.y - dragAction.startWY;
+      if (!dragAction.moved && Math.hypot(rawDX, rawDY) > 2) {
         dragAction.moved = true;
         if (!dragAction.pushedUndo) {
           pushUndo();
@@ -1811,13 +2362,27 @@ function initGame(canvas, callbacks) {
         }
       }
       if (dragAction.moved) {
-        obj.x = snapVal(dragAction.origX + dx, e.altKey);
-        obj.y = snapVal(dragAction.origY + dy, e.altKey);
+        const dx = snapVal(rawDX, e.altKey);
+        const dy = snapVal(rawDY, e.altKey);
+        let movedSpawn = false;
+        for (const item of dragAction.items) {
+          const obj = getRefObject(item.ref);
+          if (!obj) continue;
+          obj.x = item.origX + dx;
+          obj.y = item.origY + dy;
+          if (item.ref.kind === "spawn") movedSpawn = true;
+        }
         runtime = buildRuntime(levelData);
-        if (dragAction.ref.kind === "spawn") {
+        if (movedSpawn) {
           resetActorsToSpawn();
         }
       }
+      return;
+    }
+
+    if (dragAction.type === "marquee") {
+      dragAction.currX = worldPt.x;
+      dragAction.currY = worldPt.y;
       return;
     }
 
@@ -1851,6 +2416,25 @@ function initGame(canvas, callbacks) {
 
     if (action.type === "move" && action.moved) {
       commitLevelChange();
+      return;
+    }
+
+    if (action.type === "marquee") {
+      const rx = Math.min(action.startX, action.currX);
+      const ry = Math.min(action.startY, action.currY);
+      const rw = Math.abs(action.currX - action.startX);
+      const rh = Math.abs(action.currY - action.startY);
+      if (rw > 4 || rh > 4) {
+        const found = findObjectsInRect(rx, ry, rw, rh);
+        if (action.additive) {
+          for (const f of found) {
+            if (!isRefSelected(f.kind, f.id)) selectedRefs.push(f);
+          }
+        } else {
+          selectedRefs = found;
+        }
+        syncPrimarySelection();
+      }
       return;
     }
 
@@ -2374,27 +2958,55 @@ function initGame(canvas, callbacks) {
     ctx.fillText("SPAWN", levelData.spawn.x, levelData.spawn.y + 28);
     ctx.restore();
 
-    // Selected object highlight
-    if (selectedRef) {
-      const obj = getSelectedObject();
-      if (obj) {
-        ctx.save();
-        ctx.strokeStyle = "#FFC756";
-        ctx.lineWidth = 3 / z;
-        ctx.setLineDash([6 / z, 4 / z]);
-        if (selectedRef.kind === "box") {
-          ctx.strokeRect(obj.x - 28, obj.y - 28, 56, 52);
-        } else if (selectedRef.kind === "note") {
-          ctx.strokeRect(obj.x - 24, obj.y - 16, 48, 36);
-        } else if (selectedRef.kind === "spawn") {
+    // Selected object(s) highlight + group bounding box
+    if (selectedRefs.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = "#FFC756";
+      ctx.lineWidth = 3 / z;
+      ctx.setLineDash([6 / z, 4 / z]);
+      let gMinX = Infinity, gMinY = Infinity, gMaxX = -Infinity, gMaxY = -Infinity;
+      for (const ref of selectedRefs) {
+        const obj = getRefObject(ref);
+        if (!obj) continue;
+        const b = getObjectBounds(ref, obj);
+        if (!b) continue;
+        if (b.x < gMinX) gMinX = b.x;
+        if (b.y < gMinY) gMinY = b.y;
+        if (b.x + b.w > gMaxX) gMaxX = b.x + b.w;
+        if (b.y + b.h > gMaxY) gMaxY = b.y + b.h;
+
+        if (ref.kind === "spawn") {
           ctx.beginPath();
           ctx.arc(obj.x, obj.y, 28, 0, Math.PI * 2);
           ctx.stroke();
         } else {
-          ctx.strokeRect(obj.x - 4, obj.y - 4, obj.w + 8, obj.h + 8);
+          ctx.strokeRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6);
         }
-        ctx.restore();
       }
+      if (selectedRefs.length > 1 && gMinX < Infinity) {
+        ctx.fillStyle = "rgba(255, 199, 86, 0.08)";
+        ctx.lineWidth = 2 / z;
+        ctx.setLineDash([8 / z, 6 / z]);
+        ctx.fillRect(gMinX - 8, gMinY - 8, gMaxX - gMinX + 16, gMaxY - gMinY + 16);
+        ctx.strokeRect(gMinX - 8, gMinY - 8, gMaxX - gMinX + 16, gMaxY - gMinY + 16);
+      }
+      ctx.restore();
+    }
+
+    // Active marquee box-select rectangle
+    if (dragAction && dragAction.type === "marquee") {
+      const rx = Math.min(dragAction.startX, dragAction.currX);
+      const ry = Math.min(dragAction.startY, dragAction.currY);
+      const rw = Math.abs(dragAction.currX - dragAction.startX);
+      const rh = Math.abs(dragAction.currY - dragAction.startY);
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 199, 86, 0.16)";
+      ctx.strokeStyle = "#FFC756";
+      ctx.lineWidth = 2.5 / z;
+      ctx.setLineDash([6 / z, 4 / z]);
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.restore();
     }
 
     // Active drag-draw preview rectangle
@@ -2952,10 +3564,36 @@ function initGame(canvas, callbacks) {
       const horizontal = r.w >= r.h;
       const sway = Math.sin(promptPhase * 3.2 + r.x * 0.02 + r.y * 0.02) * 3.5;
 
-      const x1 = horizontal ? r.x + 8 : r.x + r.w / 2;
-      const y1 = horizontal ? r.y + r.h / 2 : r.y + 8;
-      const x2 = horizontal ? r.x + r.w - 8 : r.x + r.w / 2;
-      const y2 = horizontal ? r.y + r.h / 2 : r.y + r.h - 8;
+      // Detect if either end is beside a wall or unbroken concrete block so we can
+      // tie the ribbon straight to the wall instead of drawing a pole!
+      const isNearWall = (px, py) => {
+        const pad = 16;
+        for (const w of runtime.walls) {
+          if (px >= w.x - pad && px <= w.x + w.w + pad && py >= w.y - pad && py <= w.y + w.h + pad) {
+            return true;
+          }
+        }
+        for (const b of runtime.blocks) {
+          if (b.broken) continue;
+          if (px >= b.x - pad && px <= b.x + b.w + pad && py >= b.y - pad && py <= b.y + b.h + pad) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const rawX1 = horizontal ? r.x : r.x + r.w / 2;
+      const rawY1 = horizontal ? r.y + r.h / 2 : r.y;
+      const rawX2 = horizontal ? r.x + r.w : r.x + r.w / 2;
+      const rawY2 = horizontal ? r.y + r.h / 2 : r.y + r.h;
+
+      const wallEnd1 = isNearWall(rawX1, rawY1);
+      const wallEnd2 = isNearWall(rawX2, rawY2);
+
+      const x1 = horizontal ? (wallEnd1 ? r.x : r.x + 8) : r.x + r.w / 2;
+      const y1 = horizontal ? r.y + r.h / 2 : (wallEnd1 ? r.y : r.y + 8);
+      const x2 = horizontal ? (wallEnd2 ? r.x + r.w : r.x + r.w - 8) : r.x + r.w / 2;
+      const y2 = horizontal ? r.y + r.h / 2 : (wallEnd2 ? r.y + r.h : r.y + r.h - 8);
 
       const midX = (x1 + x2) / 2;
       const midY = (y1 + y2) / 2;
@@ -2996,7 +3634,7 @@ function initGame(canvas, callbacks) {
       ctx.stroke();
       ctx.restore();
 
-      // Two brand-matched stanchion posts holding the floating rope ends
+      // Two brand-matched stanchion posts ONLY for ends not attached to a wall
       const drawPost = (px, py) => {
         ctx.fillStyle = "rgba(209, 25, 62, 0.16)";
         ctx.beginPath();
@@ -3011,8 +3649,8 @@ function initGame(canvas, callbacks) {
         ctx.arc(px, py - 23, 5.5, 0, Math.PI * 2);
         ctx.fill();
       };
-      drawPost(x1, y1);
-      drawPost(x2, y2);
+      if (!wallEnd1) drawPost(x1, y1);
+      if (!wallEnd2) drawPost(x2, y2);
 
       // Floating red bow tied at the center of the swaying string
       drawRedRibbon(midX, midY + liftY + 3 + sway * 0.55, 0.9, sway * 0.03);

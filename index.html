@@ -8,7 +8,7 @@
     <meta property="og:image" content="assets/favicon.svg" />
 
     <link rel="shortcut icon" type="image/x-icon" href="assets/icon.ico">
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=11">
     <title>23rd Birthday</title>
 </head>
 <body>
@@ -19,6 +19,10 @@
     <div class="title-container" id="titleContainer">
         <h1 class="title-text" id="titleText">Find all 4 gifts! (0/4)</h1>
     </div>
+
+    <button class="scene-button" id="sceneButton" aria-label="Select scene">
+        <span id="sceneButtonText">Scene 1</span>
+    </button>
 
     <button class="pause-button" id="pauseButton" aria-label="Pause game">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -85,6 +89,26 @@
         </div>
     </div>
 
+    <div class="pause-overlay" id="resetOverlay" aria-hidden="true">
+        <div class="pause-card">
+            <h2 class="pause-title">Reset Map?</h2>
+            <div class="pause-actions">
+                <p class="reset-text">This resets the current scene back to default.</p>
+                <button class="play-button" id="confirmResetBtn">Reset</button>
+                <button class="play-button secondary-button" id="cancelResetBtn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="pause-overlay" id="scenesOverlay" aria-hidden="true">
+        <div class="pause-card scenes-card">
+            <h2 class="pause-title">Scenes</h2>
+            <div class="scenes-body">
+                <div class="scenes-list" id="sceneList"></div>
+            </div>
+        </div>
+    </div>
+
     <div class="container" id="menuWrapper">
         <div class="menu-container show" id="menuContainer">
             <img class="menu-image" src="assets/image.png" alt="">
@@ -97,9 +121,9 @@
     </div>
 
     <div class="editor-controls" id="editorPanel" aria-hidden="true">
-        <button class="button-icon" id="editorUndoBtn" aria-label="Undo" title="Undo (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
+        <button class="button-icon" id="editorSelectBtn" aria-label="Select & Move" title="Select / Box-Select (1)"><i data-lucide="mouse-pointer-2"></i></button>
+        <button class="button-icon" id="editorCopyBtn" aria-label="Duplicate" title="Duplicate Selected (Ctrl+D)"><i data-lucide="copy"></i></button>
         <button class="button-icon" id="editorDeleteBtn" aria-label="Remove" title="Remove Object"><i data-lucide="trash-2"></i></button>
-        <button class="button-icon" id="editorCopyBtn" aria-label="Copy Code" title="Copy Code"><i data-lucide="copy"></i></button>
         <button class="button-icon" id="editorTestBtn" aria-label="Playtest" title="Playtest (T)"><i data-lucide="play"></i></button>
     </div>
 
@@ -206,6 +230,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="script.js?v=29"></script>
+    <script src="script.js?v=36"></script>
 </body>
 </html>

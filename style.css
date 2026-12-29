@@ -490,6 +490,228 @@ body {
   display: block;
 }
 
+/* Top-left Active Scene Button (exact same size & outer border as .title-container) */
+.scene-button {
+  display: none;
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 12;
+  background: #D1193E;
+  border: none;
+  padding: 10px;
+  border-radius: 10px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.scene-button.show {
+  display: block;
+}
+
+.scene-button span {
+  display: block;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background: #FAE8EC;
+  color: #D1193E;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.reset-text {
+  grid-column: 1 / -1;
+  color: #7A1E32;
+  font-size: 1.12rem;
+  text-align: center;
+  padding: 2px 4px 6px;
+}
+
+/* Scene Selector Gallery Modal (red outer border only, cream body) */
+.scenes-card {
+  width: min(760px, 92vw);
+  max-width: none;
+  background: #D1193E;
+  padding: 10px;
+  border-radius: 16px;
+}
+
+.scenes-body {
+  background: #FAE8EC;
+  border-radius: 10px;
+  padding: 18px;
+}
+
+.scenes-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 14px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.scene-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  text-align: left;
+}
+
+.scene-card.active {
+  border-color: #D1193E;
+}
+
+.scene-thumb {
+  width: 100%;
+  height: 104px;
+  display: block;
+  background: #F6D1D8;
+}
+
+.scene-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #FFFFFF;
+}
+
+.scene-card-name {
+  flex: 1;
+  color: #7A1E32;
+  font-size: 1.05rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scene-rename-btn {
+  background: transparent;
+  color: #D1193E;
+  border: none;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.scene-rename-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.scene-rename-input {
+  width: 100%;
+  background: #FAE8EC;
+  color: #7A1E32;
+  border: 2px solid #D1193E;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 1rem;
+  font-family: inherit;
+  outline: none;
+}
+
+.scene-card.active .scene-card-name {
+  color: #D1193E;
+}
+
+.scene-delete-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: #D1193E;
+  color: #FAE8EC;
+  border: none;
+  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  font-size: 1rem;
+  line-height: 1;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scene-add-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 140px;
+  background: #FFFFFF;
+  color: #D1193E;
+  border: 3px dashed #D1193E;
+  border-radius: 12px;
+  padding: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 1.1rem;
+}
+
+.scene-add-plus {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.scene-add-form {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  background: #FFFFFF;
+  border: 3px solid #D1193E;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.scene-input {
+  width: 100%;
+  background: #FAE8EC;
+  color: #7A1E32;
+  border: 2px solid #D1193E;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 0.98rem;
+  font-family: inherit;
+  outline: none;
+}
+
+.scene-input::placeholder {
+  color: #B57A87;
+}
+
+.scene-add-save-btn {
+  width: 100%;
+  background: #D1193E;
+  color: #FAE8EC;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 1rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* Animations (from 22nd Birthday brand) */
 @keyframes animX {
   0%, 25% {
