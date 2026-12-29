@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta property="og:title" content="Happy 23rd Birthday" />
+    <meta property="og:description" content="A little 3D birthday gift for you" />
+    <meta property="og:image" content="assets/favicon.svg" />
+
+    <link rel="shortcut icon" type="image/x-icon" href="assets/icon.ico">
+    <link rel="stylesheet" href="style.css?v=5">
+    <title>23rd Birthday</title>
+</head>
+<body>
+    <div id="loader">
+        <div class="heart"></div>
+    </div>
+
+    <div class="title-container" id="titleContainer">
+        <h1 class="title-text" id="titleText">Find all 4 gifts! (0/4)</h1>
+    </div>
+
+    <button class="pause-button" id="pauseButton" aria-label="Pause game">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4.5" height="16" rx="1.5"></rect>
+            <rect x="13.5" y="4" width="4.5" height="16" rx="1.5"></rect>
+        </svg>
+    </button>
+
+    <div class="inventory-container" id="inventoryContainer">
+        <button class="button-icon" id="buttonScissors" aria-label="Scissors"><i data-lucide="scissors"></i></button>
+        <button class="button-icon" id="buttonFlashlight" aria-label="Flashlight"><i data-lucide="flashlight"></i></button>
+        <button class="button-icon" id="buttonHammer" aria-label="Hammer"><i data-lucide="hammer"></i></button>
+        <button class="button-icon" id="buttonKey" aria-label="Golden Key"><i data-lucide="key-round"></i></button>
+    </div>
+
+    <div class="dialog-container" id="dialogContainer" aria-hidden="true">
+        <div class="dialog-inner">
+            <p class="dialog-title" id="dialogTitle"></p>
+            <p class="dialog-text" id="dialogText"></p>
+        </div>
+    </div>
+
+    <div class="pause-overlay" id="pauseOverlay" aria-hidden="true">
+        <div class="pause-card">
+            <h2 class="pause-title">Paused</h2>
+            <div class="pause-actions">
+                <button class="play-button pause-resume-btn" id="resumeButton">Resume</button>
+                <button class="play-button secondary-button" id="controlsButton">Controls</button>
+                <button class="play-button secondary-button" id="mainMenuButton">Exit</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="pause-overlay" id="controlsOverlay" aria-hidden="true">
+        <div class="pause-card controls-card">
+            <h2 class="pause-title">Controls</h2>
+            <div class="controls-list">
+                <div class="control-row">
+                    <span class="control-key">WASD / Arrows</span>
+                    <span class="control-label">Walk</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-key">Shift</span>
+                    <span class="control-label">Run</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-key">Space</span>
+                    <span class="control-label">Jump</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-key">E</span>
+                    <span class="control-label">Interact / Close</span>
+                </div>
+                <div class="control-row">
+                    <span class="control-key">Esc / P</span>
+                    <span class="control-label">Pause</span>
+                </div>
+                <button class="play-button controls-back-btn" id="controlsBackButton">Back</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container" id="menuWrapper">
+        <div class="menu-container show" id="menuContainer">
+            <img class="menu-image" src="assets/image.png" alt="">
+            <button class="play-button" id="playButton">Play</button>
+        </div>
+    </div>
+
+    <div class="game-container" id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <div class="editor-controls" id="editorPanel" aria-hidden="true">
+        <button class="button-icon" id="editorUndoBtn" aria-label="Undo" title="Undo (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
+        <button class="button-icon" id="editorCopyBtn" aria-label="Copy Code" title="Copy Code"><i data-lucide="copy"></i></button>
+        <button class="button-icon" id="editorResetBtn" aria-label="Reset Map" title="Reset Map"><i data-lucide="rotate-ccw"></i></button>
+        <button class="button-icon" id="editorTestBtn" aria-label="Playtest" title="Playtest (T)"><i data-lucide="play"></i></button>
+    </div>
+
+    <div class="editor-palette" id="editorPalette" aria-hidden="true">
+        <div class="editor-palette-grid">
+            <button class="palette-tile" data-tool="box_scissors" data-label="Scissors" aria-label="Scissors">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="18" width="32" height="22" rx="4" fill="#FFFFFF"/>
+                    <rect x="21" y="18" width="6" height="22" fill="#D1193E"/>
+                    <rect x="6" y="12" width="36" height="9" rx="3" fill="#F1D4DA"/>
+                    <rect x="21" y="12" width="6" height="9" fill="#D1193E"/>
+                    <ellipse cx="18" cy="11" rx="5" ry="3.2" fill="#D1193E"/>
+                    <ellipse cx="30" cy="11" rx="5" ry="3.2" fill="#D1193E"/>
+                    <circle cx="24" cy="11" r="2.6" fill="#A81130"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="box_flashlight" data-label="Flashlight" aria-label="Flashlight">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="18" width="32" height="22" rx="4" fill="#FFFFFF"/>
+                    <rect x="21" y="18" width="6" height="22" fill="#D1193E"/>
+                    <rect x="6" y="12" width="36" height="9" rx="3" fill="#F1D4DA"/>
+                    <rect x="21" y="12" width="6" height="9" fill="#D1193E"/>
+                    <circle cx="24" cy="29" r="6" fill="#FFC756"/>
+                    <ellipse cx="18" cy="11" rx="5" ry="3.2" fill="#D1193E"/>
+                    <ellipse cx="30" cy="11" rx="5" ry="3.2" fill="#D1193E"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="box_hammer" data-label="Hammer" aria-label="Hammer">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="18" width="32" height="22" rx="4" fill="#FFFFFF"/>
+                    <rect x="21" y="18" width="6" height="22" fill="#D1193E"/>
+                    <rect x="6" y="12" width="36" height="9" rx="3" fill="#F1D4DA"/>
+                    <rect x="21" y="12" width="6" height="9" fill="#D1193E"/>
+                    <rect x="16" y="24" width="16" height="6" rx="2" fill="#8C656E"/>
+                    <ellipse cx="18" cy="11" rx="5" ry="3.2" fill="#D1193E"/>
+                    <ellipse cx="30" cy="11" rx="5" ry="3.2" fill="#D1193E"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="box_key" data-label="Golden Key" aria-label="Golden Key">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="18" width="32" height="22" rx="4" fill="#FFFFFF"/>
+                    <rect x="21" y="18" width="6" height="22" fill="#FFC756"/>
+                    <rect x="6" y="12" width="36" height="9" rx="3" fill="#F1D4DA"/>
+                    <rect x="21" y="12" width="6" height="9" fill="#FFC756"/>
+                    <circle cx="24" cy="29" r="5" fill="#FFC756"/>
+                    <circle cx="24" cy="29" r="2" fill="#A8740D"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="note" data-label="Note" aria-label="Note">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="14" width="32" height="24" rx="5" fill="#FFFFFF"/>
+                    <circle cx="24" cy="26" r="5" fill="#FFC756"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="crate" data-label="Crate" aria-label="Crate">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="12" width="32" height="28" rx="6" fill="#E5AD3D"/>
+                    <rect x="8" y="8" width="32" height="26" rx="6" fill="#FFC756"/>
+                    <rect x="13" y="13" width="22" height="14" rx="3" fill="#FFE19E"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="wall" data-label="Wall" aria-label="Wall">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="6" y="16" width="36" height="22" rx="4" fill="#D99AA8"/>
+                    <rect x="6" y="11" width="36" height="20" rx="4" fill="#E8B7C2"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="ribbon" data-label="Ribbon" aria-label="Ribbon">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="6" y="18" width="36" height="16" rx="3" fill="#A81130"/>
+                    <rect x="6" y="14" width="36" height="15" rx="3" fill="#D1193E"/>
+                    <ellipse cx="18" cy="21" rx="6" ry="4" fill="#FFFFFF"/>
+                    <ellipse cx="30" cy="21" rx="6" ry="4" fill="#FFFFFF"/>
+                    <circle cx="24" cy="21" r="3" fill="#FFC756"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="block" data-label="Block" aria-label="Block">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="10" y="14" width="28" height="26" rx="4" fill="#BA919B"/>
+                    <rect x="10" y="10" width="28" height="24" rx="4" fill="#D6B6BE"/>
+                    <path d="M18 14 L25 22 L30 17 L26 24 L21 31" stroke="#8C656E" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="spawn" data-label="Spawn" aria-label="Spawn">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <circle cx="24" cy="24" r="14" fill="none" stroke="#1E8E5A" stroke-width="3" stroke-dasharray="5 4"/>
+                    <circle cx="24" cy="24" r="5" fill="#1E8E5A"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="script.js?v=6"></script>
+</body>
+</html>

@@ -1,0 +1,2645 @@
+if (window.lucide) {
+  window.lucide.createIcons();
+}
+
+// ============================================================================
+// EDITABLE COMPANION LINES, HINTS, ITEMS & DEFAULT LEVEL
+// ============================================================================
+const COMPANION_LINES = {
+  intro: [
+    "Follow me! Actually no, I'll follow you.",
+    "Happy birthday! Try not to get lost ok?",
+  ],
+  idle: [
+    "Hello?? Are we moving today?",
+    "You're thinking too hard, babe.",
+    "Still cute even when you're just standing there.",
+    "Did you forget the controls?",
+    "Take your time... I'll wait. Maybe.",
+  ],
+  running: [
+    "Whoa slow down, athlete!",
+    "Why are we sprinting?!",
+    "Wait for me!!",
+    "My tiny legs can't keep up!",
+  ],
+  jumping: [
+    "Boing!",
+    "Why are you jumping?",
+    "Okay bunny, calm down.",
+    "10/10 form, zero purpose.",
+  ],
+};
+
+const COMPANION_HINTS = {
+  title: "Hint",
+  lines: [
+    "Try exploring around — there are 4 gift boxes waiting for you!",
+    "Remember you can hold Shift to run and Space to jump whenever we hit obstacles.",
+    "Come talk to me anytime you feel stuck on a puzzle, okay?",
+  ],
+};
+
+const ITEM_DETAILS = {
+  scissors: {
+    title: "Scissors",
+    text: "You found Scissors! Keep them handy for cutting through tangled ribbons.",
+  },
+  flashlight: {
+    title: "Flashlight",
+    text: "You found a Flashlight! Ready to light up any dark places ahead.",
+  },
+  hammer: {
+    title: "Hammer",
+    text: "You found a Hammer! Heavy enough to crack through fragile blocks.",
+  },
+  key: {
+    title: "Golden Key",
+    text: "You found the Golden Key! Hold onto it for something special.",
+  },
+};
+
+const STORAGE_KEY = "birthday23_custom_level_v1";
+
+const DEFAULT_LEVEL = {
+  spawn: { x: 0, y: 0 },
+  boxes: [
+    { id: "gift_scissors", x: 180, y: -120, itemId: "scissors" },
+    { id: "gift_flashlight", x: -180, y: -120, itemId: "flashlight" },
+    { id: "gift_hammer", x: -180, y: 140, itemId: "hammer" },
+    { id: "gift_key", x: 180, y: 140, itemId: "key" },
+  ],
+  notes: [],
+  walls: [],
+  crates: [],
+  ribbons: [],
+  blocks: [],
+};
+
+function sanitizeLevelData(raw) {
+  const num = (v, fallback = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+  const posNum = (v, fallback = 20) => Math.max(20, num(v, fallback));
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const spawn = raw && raw.spawn && typeof raw.spawn === "object"
+    ? { x: num(raw.spawn.x, 0), y: num(raw.spawn.y, 0) }
+    : { x: DEFAULT_LEVEL.spawn.x, y: DEFAULT_LEVEL.spawn.y };
+
+  return {
+    spawn,
+    boxes: arr(raw && raw.boxes).map((b, i) => ({
+      id: typeof b.id === "string" && b.id ? b.id : `box_${i}_${Date.now()}`,
+      x: num(b.x, 0),
+      y: num(b.y, 0),
+      itemId: ITEM_DETAILS[b.itemId] ? b.itemId : "scissors",
+    })),
+    notes: arr(raw && raw.notes).map((n, i) => ({
+      id: typeof n.id === "string" && n.id ? n.id : `note_${i}_${Date.now()}`,
+      x: num(n.x, 0),
+      y: num(n.y, 0),
+      title: typeof n.title === "string" && n.title ? n.title : "Note",
+      text: typeof n.text === "string" ? n.text : "",
+    })),
+    walls: arr(raw && raw.walls).map((w, i) => ({
+      id: typeof w.id === "string" && w.id ? w.id : `wall_${i}_${Date.now()}`,
+      x: num(w.x, 0),
+      y: num(w.y, 0),
+      w: posNum(w.w, 40),
+      h: posNum(w.h, 40),
+    })),
+    crates: arr(raw && raw.crates).map((c, i) => ({
+      id: typeof c.id === "string" && c.id ? c.id : `crate_${i}_${Date.now()}`,
+      x: num(c.x, 0),
+      y: num(c.y, 0),
+      w: posNum(c.w, 46),
+      h: posNum(c.h, 46),
+    })),
+    ribbons: arr(raw && raw.ribbons).map((r, i) => ({
+      id: typeof r.id === "string" && r.id ? r.id : `ribbon_${i}_${Date.now()}`,
+      x: num(r.x, 0),
+      y: num(r.y, 0),
+      w: posNum(r.w, 40),
+      h: posNum(r.h, 40),
+    })),
+    blocks: arr(raw && raw.blocks).map((b, i) => ({
+      id: typeof b.id === "string" && b.id ? b.id : `block_${i}_${Date.now()}`,
+      x: num(b.x, 0),
+      y: num(b.y, 0),
+      w: posNum(b.w, 40),
+      h: posNum(b.h, 40),
+    })),
+  };
+}
+
+function cloneLevelData(level) {
+  return sanitizeLevelData(JSON.parse(JSON.stringify(level)));
+}
+
+function loadSavedLevel() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return cloneLevelData(DEFAULT_LEVEL);
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray(parsed.boxes) &&
+      Array.isArray(parsed.notes) &&
+      Array.isArray(parsed.walls) &&
+      Array.isArray(parsed.crates) &&
+      Array.isArray(parsed.ribbons) &&
+      Array.isArray(parsed.blocks) &&
+      parsed.spawn &&
+      typeof parsed.spawn === "object"
+    ) {
+      return sanitizeLevelData(parsed);
+    }
+  } catch (err) {
+    console.warn("Could not load saved level, using default.", err);
+  }
+  return cloneLevelData(DEFAULT_LEVEL);
+}
+
+function saveLevelData(level) {
+  try {
+    const clean = sanitizeLevelData(level);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+  } catch (err) {
+    console.warn("Could not save level to localStorage.", err);
+  }
+}
+
+// Loading screen (copied from 22nd Birthday brand)
+window.addEventListener("load", () => {
+  setTimeout(loaded, 2500);
+
+  function loaded() {
+    const load = document.getElementById("loader");
+    load.style.left = "-100%";
+    load.style.borderRight = "100px solid #D1193E";
+    load.style.visibility = "hidden";
+  }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  const title = document.getElementById("titleContainer");
+  const titleText = document.getElementById("titleText");
+  const pauseButton = document.getElementById("pauseButton");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const controlsOverlay = document.getElementById("controlsOverlay");
+  const resumeButton = document.getElementById("resumeButton");
+  const controlsButton = document.getElementById("controlsButton");
+  const controlsBackButton = document.getElementById("controlsBackButton");
+  const mainMenuButton = document.getElementById("mainMenuButton");
+  const menuWrapper = document.getElementById("menuWrapper");
+  const menu = document.getElementById("menuContainer");
+  const playButton = document.getElementById("playButton");
+  const gameContainer = document.getElementById("gameContainer");
+  const canvas = document.getElementById("gameCanvas");
+  const dialogContainer = document.getElementById("dialogContainer");
+  const dialogTitle = document.getElementById("dialogTitle");
+  const dialogText = document.getElementById("dialogText");
+  const buttonIcons = document.querySelectorAll(".inventory-container .button-icon");
+
+  const inventoryContainer = document.getElementById("inventoryContainer");
+  const editorPanel = document.getElementById("editorPanel");
+  const editorPalette = document.getElementById("editorPalette");
+  const editorTestBtn = document.getElementById("editorTestBtn");
+  const editorUndoBtn = document.getElementById("editorUndoBtn");
+  const editorCopyBtn = document.getElementById("editorCopyBtn");
+  const editorResetBtn = document.getElementById("editorResetBtn");
+  const editorToolButtons = [
+    ...editorPalette.querySelectorAll("[data-tool]"),
+  ];
+
+  const buttonItem = {
+    scissors: document.getElementById("buttonScissors"),
+    flashlight: document.getElementById("buttonFlashlight"),
+    hammer: document.getElementById("buttonHammer"),
+    key: document.getElementById("buttonKey"),
+  };
+
+  const collectedItems = new Set();
+  let activeButton = null;
+  let activeTool = null;
+  let flashlightOn = false;
+  let currentTotalBoxes = DEFAULT_LEVEL.boxes.length;
+  let gameStarted = false;
+  let gameController = null;
+  const startInEditor = new URLSearchParams(window.location.search).get("editor") === "1";
+
+  function updateMissionTitle(totalBoxes = currentTotalBoxes) {
+    currentTotalBoxes = totalBoxes;
+    if (totalBoxes > 0 && collectedItems.size >= totalBoxes) {
+      titleText.textContent = "All gifts collected!";
+    } else if (totalBoxes > 0) {
+      titleText.textContent = `Find all ${totalBoxes} gifts! (${collectedItems.size}/${totalBoxes})`;
+    } else {
+      titleText.textContent = "Happy 23rd Birthday!";
+    }
+  }
+
+  function hideAllModals() {
+    pauseOverlay.classList.remove("show");
+    pauseOverlay.setAttribute("aria-hidden", "true");
+    controlsOverlay.classList.remove("show");
+    controlsOverlay.setAttribute("aria-hidden", "true");
+  }
+
+  const DIALOG_TIMEOUT_MS = 5000;
+  let dialogTimeoutId = null;
+  let dialogRemainingMs = 0;
+  let dialogStartedAt = 0;
+
+  function clearDialogTimer() {
+    if (dialogTimeoutId !== null) {
+      clearTimeout(dialogTimeoutId);
+      dialogTimeoutId = null;
+    }
+    dialogRemainingMs = 0;
+    dialogStartedAt = 0;
+  }
+
+  function startDialogTimer(ms) {
+    if (dialogTimeoutId !== null) {
+      clearTimeout(dialogTimeoutId);
+    }
+    dialogRemainingMs = ms;
+    dialogStartedAt = performance.now();
+    dialogTimeoutId = setTimeout(() => {
+      dialogTimeoutId = null;
+      dialogRemainingMs = 0;
+      dialogStartedAt = 0;
+      hideDialog();
+    }, ms);
+  }
+
+  function showDialog(heading, body) {
+    dialogTitle.textContent = heading;
+    dialogText.textContent = body;
+    dialogContainer.classList.add("show");
+    dialogContainer.setAttribute("aria-hidden", "false");
+    if (gameController && gameController.isPaused()) {
+      if (dialogTimeoutId !== null) {
+        clearTimeout(dialogTimeoutId);
+        dialogTimeoutId = null;
+      }
+      dialogRemainingMs = DIALOG_TIMEOUT_MS;
+      dialogStartedAt = 0;
+    } else {
+      startDialogTimer(DIALOG_TIMEOUT_MS);
+    }
+  }
+
+  function hideDialog() {
+    clearDialogTimer();
+    dialogContainer.classList.remove("show");
+    dialogContainer.setAttribute("aria-hidden", "true");
+  }
+
+  function isDialogOpen() {
+    return dialogContainer.classList.contains("show");
+  }
+
+  function resetInventory(totalBoxes = currentTotalBoxes) {
+    collectedItems.clear();
+    activeTool = null;
+    flashlightOn = false;
+    if (activeButton) {
+      activeButton.classList.remove("active");
+      activeButton = null;
+    }
+    buttonIcons.forEach((btn) => btn.classList.remove("show", "active"));
+    if (gameController && gameController.syncToolState) {
+      gameController.syncToolState(null, false);
+    }
+    hideDialog();
+    updateMissionTitle(totalBoxes);
+  }
+
+  // Exact original Birthday inventory toggle behavior + equips active tool
+  buttonIcons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const itemKey = button.id.replace("button", "").toLowerCase();
+      if (!collectedItems.has(itemKey)) return;
+
+      if (activeButton === button) {
+        button.classList.remove("active");
+        activeButton = null;
+        activeTool = null;
+        if (itemKey === "flashlight") flashlightOn = false;
+        if (gameController && gameController.syncToolState) {
+          gameController.syncToolState(activeTool, flashlightOn);
+        }
+        hideDialog();
+        return;
+      }
+
+      if (activeButton) {
+        activeButton.classList.remove("active");
+      }
+
+      button.classList.add("active");
+      activeButton = button;
+      activeTool = itemKey;
+      if (itemKey === "flashlight") flashlightOn = true;
+      if (gameController && gameController.syncToolState) {
+        gameController.syncToolState(activeTool, flashlightOn);
+      }
+
+      const info = ITEM_DETAILS[itemKey];
+      if (info) {
+        showDialog(info.title, info.text);
+      }
+    });
+  });
+
+  function setPaused(paused) {
+    if (!gameController) return;
+    gameController.setPaused(paused);
+    if (paused) {
+      if (isDialogOpen() && dialogTimeoutId !== null) {
+        const elapsed = performance.now() - dialogStartedAt;
+        clearTimeout(dialogTimeoutId);
+        dialogTimeoutId = null;
+        dialogRemainingMs = Math.max(100, dialogRemainingMs - elapsed);
+      }
+      controlsOverlay.classList.remove("show");
+      controlsOverlay.setAttribute("aria-hidden", "true");
+      pauseOverlay.classList.add("show");
+      pauseOverlay.setAttribute("aria-hidden", "false");
+    } else {
+      hideAllModals();
+      if (isDialogOpen() && dialogTimeoutId === null && dialogRemainingMs > 0) {
+        startDialogTimer(dialogRemainingMs);
+      }
+    }
+  }
+
+  playButton.addEventListener("click", () => {
+    title.classList.add("show");
+    pauseButton.classList.add("show");
+    menu.classList.remove("show");
+    menuWrapper.classList.add("hide");
+    gameContainer.classList.add("show");
+
+    setTimeout(() => {
+      if (menuWrapper.classList.contains("hide")) {
+        menuWrapper.style.display = "none";
+      }
+    }, 500);
+
+    if (!gameStarted) {
+      gameStarted = true;
+      gameController = initGame(canvas, {
+        editorUI: {
+          panel: editorPanel,
+          palette: editorPalette,
+          inventory: inventoryContainer,
+          testBtn: editorTestBtn,
+          undoBtn: editorUndoBtn,
+          copyBtn: editorCopyBtn,
+          resetBtn: editorResetBtn,
+          toolButtons: editorToolButtons,
+        },
+        startInEditor,
+        onTogglePause: () => {
+          if (controlsOverlay.classList.contains("show")) {
+            controlsOverlay.classList.remove("show");
+            controlsOverlay.setAttribute("aria-hidden", "true");
+            pauseOverlay.classList.add("show");
+            pauseOverlay.setAttribute("aria-hidden", "false");
+            return;
+          }
+          setPaused(!gameController.isPaused());
+        },
+        onCollectItem: (itemId, totalBoxes) => {
+          if (!itemId || !buttonItem[itemId]) return;
+          collectedItems.add(itemId);
+          buttonItem[itemId].classList.add("show");
+          // Auto-equip newly collected tool so it works right away
+          if (activeButton) activeButton.classList.remove("active");
+          activeButton = buttonItem[itemId];
+          activeButton.classList.add("active");
+          activeTool = itemId;
+          if (itemId === "flashlight") flashlightOn = true;
+          if (gameController && gameController.syncToolState) {
+            gameController.syncToolState(activeTool, flashlightOn);
+          }
+          updateMissionTitle(totalBoxes);
+          const info = ITEM_DETAILS[itemId];
+          if (info) {
+            showDialog(info.title, info.text);
+          }
+        },
+        onToggleFlashlight: () => {
+          if (!collectedItems.has("flashlight")) return;
+          flashlightOn = !flashlightOn;
+          if (gameController && gameController.syncToolState) {
+            gameController.syncToolState(activeTool, flashlightOn);
+          }
+        },
+        onShowDialog: (heading, body) => {
+          showDialog(heading, body);
+        },
+        onResetInventory: (totalBoxes) => {
+          resetInventory(totalBoxes);
+        },
+        onCloseDialogIfOpen: () => {
+          if (isDialogOpen()) {
+            hideDialog();
+            return true;
+          }
+          return false;
+        },
+        isDialogOpen,
+      });
+    } else {
+      gameController.reset();
+      setPaused(false);
+    }
+  });
+
+  pauseButton.addEventListener("click", () => {
+    if (!gameController) return;
+    setPaused(!gameController.isPaused());
+  });
+
+  resumeButton.addEventListener("click", () => {
+    setPaused(false);
+  });
+
+  controlsButton.addEventListener("click", () => {
+    pauseOverlay.classList.remove("show");
+    pauseOverlay.setAttribute("aria-hidden", "true");
+    controlsOverlay.classList.add("show");
+    controlsOverlay.setAttribute("aria-hidden", "false");
+  });
+
+  controlsBackButton.addEventListener("click", () => {
+    controlsOverlay.classList.remove("show");
+    controlsOverlay.setAttribute("aria-hidden", "true");
+    pauseOverlay.classList.add("show");
+    pauseOverlay.setAttribute("aria-hidden", "false");
+  });
+
+  mainMenuButton.addEventListener("click", () => {
+    if (gameController) {
+      gameController.setEditorOpen(false);
+      gameController.setPaused(true);
+    }
+    hideAllModals();
+    hideDialog();
+    if (activeButton) {
+      activeButton.classList.remove("active");
+      activeButton = null;
+    }
+    title.classList.remove("show");
+    pauseButton.classList.remove("show");
+    buttonIcons.forEach((btn) => btn.classList.remove("show", "active"));
+    gameContainer.classList.remove("show");
+    menuWrapper.style.display = "grid";
+    void menuWrapper.offsetWidth;
+    menuWrapper.classList.remove("hide");
+    menu.classList.add("show");
+  });
+});
+
+function initGame(canvas, callbacks) {
+  const ctx = canvas.getContext("2d");
+  const editorUI = callbacks.editorUI;
+
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const WALK_SPEED = 230;
+  const RUN_SPEED = 390;
+  const GRAVITY = 1550;
+  const JUMP_VELOCITY = 540;
+  const COYOTE_TIME = 0.12;
+  const JUMP_BUFFER_TIME = 0.12;
+  const PLAYER_RADIUS = 17;
+  const BOX_INTERACT_DIST = 88;
+  const COMPANION_INTERACT_DIST = 120;
+  const CHEER_DURATION = 2.2;
+  const GRID_SIZE = 20;
+  const MAX_UNDO = 30;
+
+  let levelData = loadSavedLevel();
+  let runtime = buildRuntime(levelData);
+  const undoStack = [];
+
+  function buildRuntime(data) {
+    return {
+      spawn: { x: data.spawn.x, y: data.spawn.y },
+      boxes: data.boxes.map((b) => ({ ...b, opened: false, pop: 0 })),
+      notes: data.notes.map((n) => ({ ...n, opened: false, pop: 0 })),
+      walls: data.walls.map((w) => ({ ...w })),
+      crates: data.crates.map((c) => ({ ...c })),
+      ribbons: data.ribbons.map((r) => ({ ...r, cut: false })),
+      blocks: data.blocks.map((b) => ({ ...b, broken: false })),
+    };
+  }
+
+  function totalGiftBoxes() {
+    return runtime.boxes.length;
+  }
+
+  function countLevelObjects() {
+    return (
+      levelData.boxes.length +
+      levelData.notes.length +
+      levelData.walls.length +
+      levelData.crates.length +
+      levelData.ribbons.length +
+      levelData.blocks.length
+    );
+  }
+
+  const state = {
+    x: levelData.spawn.x,
+    y: levelData.spawn.y,
+    z: 0,
+    vz: 0,
+    camX: levelData.spawn.x,
+    camY: levelData.spawn.y,
+    vx: 0,
+    vy: 0,
+    facingAngle: Math.PI / 2,
+    isGrounded: true,
+    coyoteTimer: 0,
+    jumpBufferTimer: 0,
+    walkCycle: 0,
+    squashY: 1,
+    dustTimer: 0,
+    idleTime: 0,
+    runTalkTimer: 0,
+    cheerTimer: 0,
+    cheerPhase: 0,
+    activeTool: null,
+    flashlightOn: false,
+    swingTimer: 0,
+  };
+
+  // Boy companion (exact same rig & proportions, follows her around!)
+  const companion = {
+    x: levelData.spawn.x - 64,
+    y: levelData.spawn.y + 22,
+    z: 0,
+    vz: 0,
+    vx: 0,
+    vy: 0,
+    facingAngle: Math.PI / 2,
+    isGrounded: true,
+    walkCycle: 0,
+    squashY: 1,
+    sayText: "",
+    sayTimer: 0,
+    talkCooldown: 4.5,
+    cheerTimer: 0,
+    cheerPhase: 0,
+    activeTool: null,
+    flashlightOn: false,
+    swingTimer: 0,
+  };
+
+  const dustPuffs = [];
+  const hearts = [];
+  let heartSpawnTimer = 0;
+  let promptPhase = 0;
+  let hintIndex = 0;
+  const keys = new Set();
+  let paused = false;
+
+  // Developer-only Level Editor state
+  let editorOpen = false;
+  let editorSubMode = "play"; // "play" | "edit" | "playtest"
+  let editorTool = "select";
+  let editorCamX = levelData.spawn.x;
+  let editorCamY = levelData.spawn.y;
+  let editorZoom = 1;
+  let selectedRef = null; // { kind, id }
+  let dragAction = null; // pan | move | draw
+  let cursorWorldX = 0;
+  let cursorWorldY = 0;
+  let cursorSnappedX = 0;
+  let cursorSnappedY = 0;
+  let cursorFreeMode = false;
+
+  function isEditing() {
+    return editorOpen && editorSubMode === "edit";
+  }
+
+  function activeCamX() {
+    return isEditing() ? editorCamX : state.camX;
+  }
+
+  function activeCamY() {
+    return isEditing() ? editorCamY : state.camY;
+  }
+
+  function activeZoom() {
+    return isEditing() ? editorZoom : 1;
+  }
+
+  function screenToWorld(sx, sy) {
+    const z = activeZoom();
+    return {
+      x: (sx - width / 2) / z + activeCamX(),
+      y: (sy - height / 2) / z + activeCamY(),
+    };
+  }
+
+  function snapVal(v, free = false) {
+    return free ? Math.round(v) : Math.round(v / GRID_SIZE) * GRID_SIZE;
+  }
+
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function companionSay(text, duration = 3.2, force = false) {
+    if (!force && companion.sayTimer > 0.6) return;
+    companion.sayText = text;
+    companion.sayTimer = duration;
+    companion.talkCooldown = 6.5 + Math.random() * 4.5;
+  }
+
+  function updateEditorCoordsUI() {
+    // Coordinates intentionally hidden in simplified icon editor
+  }
+
+  function updateEditorToolbarUI() {
+    if (!editorUI) return;
+    editorUI.panel.classList.toggle("show", editorOpen);
+    editorUI.panel.setAttribute("aria-hidden", String(!editorOpen));
+    if (editorUI.inventory) {
+      editorUI.inventory.style.display = editorOpen ? "none" : "flex";
+    }
+    if (editorUI.palette) {
+      const showPalette = editorOpen && editorSubMode === "edit";
+      editorUI.palette.classList.toggle("show", showPalette);
+      editorUI.palette.setAttribute("aria-hidden", String(!showPalette));
+    }
+    editorUI.testBtn.classList.toggle("active", editorSubMode === "playtest");
+    editorUI.toolButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tool === editorTool);
+    });
+  }
+
+  function setEditorTool(tool) {
+    editorTool = editorTool === tool && tool !== "select" ? "select" : tool;
+    if (editorTool !== "select") {
+      selectedRef = null;
+    }
+    updateEditorToolbarUI();
+  }
+
+  function pushUndo() {
+    undoStack.push(cloneLevelData(levelData));
+    if (undoStack.length > MAX_UNDO) {
+      undoStack.shift();
+    }
+  }
+
+  function commitLevelChange() {
+    saveLevelData(levelData);
+    runtime = buildRuntime(levelData);
+    if (callbacks.onResetInventory) {
+      callbacks.onResetInventory(totalGiftBoxes());
+    }
+    updateEditorCoordsUI();
+  }
+
+  function resetActorsToSpawn() {
+    state.x = levelData.spawn.x;
+    state.y = levelData.spawn.y;
+    state.z = 0;
+    state.vz = 0;
+    state.camX = levelData.spawn.x;
+    state.camY = levelData.spawn.y;
+    state.vx = 0;
+    state.vy = 0;
+    state.facingAngle = Math.PI / 2;
+    state.isGrounded = true;
+    state.coyoteTimer = 0;
+    state.jumpBufferTimer = 0;
+    state.walkCycle = 0;
+    state.squashY = 1;
+    state.dustTimer = 0;
+    state.idleTime = 0;
+    state.runTalkTimer = 0;
+    state.cheerTimer = 0;
+    state.cheerPhase = 0;
+    companion.x = levelData.spawn.x - 64;
+    companion.y = levelData.spawn.y + 22;
+    companion.z = 0;
+    companion.vz = 0;
+    companion.vx = 0;
+    companion.vy = 0;
+    companion.facingAngle = Math.PI / 2;
+    companion.isGrounded = true;
+    companion.walkCycle = 0;
+    companion.squashY = 1;
+    companion.sayText = "";
+    companion.sayTimer = 0;
+    companion.talkCooldown = 4.5;
+    companion.cheerTimer = 0;
+    companion.cheerPhase = 0;
+    heartSpawnTimer = 0;
+    hintIndex = 0;
+    dustPuffs.length = 0;
+    hearts.length = 0;
+  }
+
+  function resetRuntimePlayState(showIntro = false) {
+    runtime = buildRuntime(levelData);
+    resetActorsToSpawn();
+    if (callbacks.onResetInventory) {
+      callbacks.onResetInventory(totalGiftBoxes());
+    }
+    keys.clear();
+    if (showIntro) {
+      companionSay(pick(COMPANION_LINES.intro), 3.6, true);
+    }
+  }
+
+  function setEditorOpen(open) {
+    editorOpen = Boolean(open);
+    dragAction = null;
+    selectedRef = null;
+    keys.clear();
+    if (editorOpen) {
+      editorSubMode = "edit";
+      editorCamX = state.camX;
+      editorCamY = state.camY;
+      editorZoom = 1;
+      if (callbacks.onCloseDialogIfOpen) callbacks.onCloseDialogIfOpen();
+    } else {
+      editorSubMode = "play";
+      editorZoom = 1;
+      canvas.style.cursor = "default";
+    }
+    updateEditorToolbarUI();
+  }
+
+  function togglePlaytest() {
+    if (!editorOpen) return;
+    dragAction = null;
+    selectedRef = null;
+    keys.clear();
+    if (editorSubMode === "edit") {
+      editorSubMode = "playtest";
+      editorZoom = 1;
+      canvas.style.cursor = "default";
+      resetRuntimePlayState(false);
+    } else {
+      editorSubMode = "edit";
+      editorCamX = state.camX;
+      editorCamY = state.camY;
+      runtime = buildRuntime(levelData);
+      if (callbacks.onCloseDialogIfOpen) callbacks.onCloseDialogIfOpen();
+    }
+    updateEditorToolbarUI();
+  }
+
+  function findDataArray(kind) {
+    if (kind === "box") return levelData.boxes;
+    if (kind === "note") return levelData.notes;
+    if (kind === "wall") return levelData.walls;
+    if (kind === "crate") return levelData.crates;
+    if (kind === "ribbon") return levelData.ribbons;
+    if (kind === "block") return levelData.blocks;
+    return null;
+  }
+
+  function getSelectedObject() {
+    if (!selectedRef) return null;
+    if (selectedRef.kind === "spawn") return levelData.spawn;
+    const list = findDataArray(selectedRef.kind);
+    return list ? list.find((item) => item.id === selectedRef.id) || null : null;
+  }
+
+  function hitTestEditorObject(wx, wy) {
+    // Check boxes & notes first (point-centered)
+    for (let i = levelData.boxes.length - 1; i >= 0; i--) {
+      const b = levelData.boxes[i];
+      if (wx >= b.x - 26 && wx <= b.x + 26 && wy >= b.y - 26 && wy <= b.y + 22) {
+        return { kind: "box", id: b.id, obj: b };
+      }
+    }
+    for (let i = levelData.notes.length - 1; i >= 0; i--) {
+      const n = levelData.notes[i];
+      if (wx >= n.x - 24 && wx <= n.x + 24 && wy >= n.y - 16 && wy <= n.y + 20) {
+        return { kind: "note", id: n.id, obj: n };
+      }
+    }
+    // Check crates
+    for (let i = levelData.crates.length - 1; i >= 0; i--) {
+      const c = levelData.crates[i];
+      if (wx >= c.x && wx <= c.x + c.w && wy >= c.y && wy <= c.y + c.h) {
+        return { kind: "crate", id: c.id, obj: c };
+      }
+    }
+    // Check ribbons & blocks
+    for (let i = levelData.ribbons.length - 1; i >= 0; i--) {
+      const r = levelData.ribbons[i];
+      if (wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h) {
+        return { kind: "ribbon", id: r.id, obj: r };
+      }
+    }
+    for (let i = levelData.blocks.length - 1; i >= 0; i--) {
+      const b = levelData.blocks[i];
+      if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
+        return { kind: "block", id: b.id, obj: b };
+      }
+    }
+    // Check walls
+    for (let i = levelData.walls.length - 1; i >= 0; i--) {
+      const w = levelData.walls[i];
+      if (wx >= w.x && wx <= w.x + w.w && wy >= w.y && wy <= w.y + w.h) {
+        return { kind: "wall", id: w.id, obj: w };
+      }
+    }
+    // Spawn marker
+    if (Math.hypot(wx - levelData.spawn.x, wy - levelData.spawn.y) <= 22) {
+      return { kind: "spawn", id: "spawn", obj: levelData.spawn };
+    }
+    return null;
+  }
+
+  function deleteEditorObject(ref) {
+    if (!ref || ref.kind === "spawn") return false;
+    const list = findDataArray(ref.kind);
+    if (!list) return false;
+    const idx = list.findIndex((item) => item.id === ref.id);
+    if (idx === -1) return false;
+    pushUndo();
+    list.splice(idx, 1);
+    if (selectedRef && selectedRef.kind === ref.kind && selectedRef.id === ref.id) {
+      selectedRef = null;
+    }
+    commitLevelChange();
+    return true;
+  }
+
+  function undoEditor() {
+    if (undoStack.length === 0) return;
+    levelData = undoStack.pop();
+    selectedRef = null;
+    commitLevelChange();
+    if (editorOpen) {
+      resetActorsToSpawn();
+    }
+  }
+
+  function generateId(prefix) {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  // Bind editor toolbar buttons
+  if (editorUI) {
+    editorUI.toolButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setEditorTool(btn.dataset.tool);
+      });
+    });
+
+    editorUI.testBtn.addEventListener("click", () => {
+      togglePlaytest();
+    });
+
+    editorUI.undoBtn.addEventListener("click", () => {
+      undoEditor();
+    });
+
+    editorUI.copyBtn.addEventListener("click", () => {
+      const clean = sanitizeLevelData(levelData);
+      const code = `const DEFAULT_LEVEL = ${JSON.stringify(clean, null, 2)};`;
+      const flashCopied = () => {
+        editorUI.copyBtn.classList.add("active");
+        setTimeout(() => {
+          editorUI.copyBtn.classList.remove("active");
+        }, 650);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(flashCopied).catch(() => {
+          window.prompt("Copy this DEFAULT_LEVEL code:", code);
+        });
+      } else {
+        window.prompt("Copy this DEFAULT_LEVEL code:", code);
+      }
+    });
+
+    editorUI.resetBtn.addEventListener("click", () => {
+      if (!window.confirm("Reset the map back to the default 4 gift boxes?")) return;
+      pushUndo();
+      levelData = cloneLevelData(DEFAULT_LEVEL);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (err) {
+        console.warn("Could not clear saved level.", err);
+      }
+      selectedRef = null;
+      runtime = buildRuntime(levelData);
+      resetActorsToSpawn();
+      editorCamX = levelData.spawn.x;
+      editorCamY = levelData.spawn.y;
+      if (callbacks.onResetInventory) {
+        callbacks.onResetInventory(totalGiftBoxes());
+      }
+      updateEditorCoordsUI();
+    });
+  }
+
+  // Initialize mission title & start intro
+  if (callbacks.onResetInventory) {
+    callbacks.onResetInventory(totalGiftBoxes());
+  }
+  if (callbacks.startInEditor) {
+    setEditorOpen(true);
+  } else {
+    companionSay(pick(COMPANION_LINES.intro), 3.6, true);
+  }
+
+  function spawnDust(x, y, count = 1) {
+    for (let i = 0; i < count; i++) {
+      dustPuffs.push({
+        x: x + (Math.random() - 0.5) * 18,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 28,
+        vy: (Math.random() - 0.5) * 28,
+        r: 5 + Math.random() * 5,
+        life: 0,
+        maxLife: 0.32 + Math.random() * 0.16,
+      });
+    }
+  }
+
+  function spawnHearts(x, y, count = 1) {
+    for (let i = 0; i < count; i++) {
+      hearts.push({
+        x: x + (Math.random() - 0.5) * 28,
+        y: y + (Math.random() - 0.5) * 12,
+        vy: 55 + Math.random() * 45,
+        swayPhase: Math.random() * Math.PI * 2,
+        swaySpeed: 3.5 + Math.random() * 2.5,
+        swayAmp: 12 + Math.random() * 14,
+        size: 7 + Math.random() * 6,
+        color: "#D1193E",
+        life: 0,
+        maxLife: 1.25 + Math.random() * 0.65,
+      });
+    }
+  }
+
+  function drawHeart(x, y, size, color, alpha, tilt) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.45);
+    ctx.bezierCurveTo(-size * 0.9, -size * 0.1, -size * 1.15, -size * 0.95, 0, -size * 0.35);
+    ctx.bezierCurveTo(size * 1.15, -size * 0.95, size * 0.9, -size * 0.1, 0, size * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function resolveCircleRect(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < r * r) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.0001) {
+        const push = r - dist;
+        return { x: cx + (dx / dist) * push, y: cy + (dy / dist) * push, hit: true };
+      }
+      return { x: cx, y: cy - r, hit: true };
+    }
+    return { x: cx, y: cy, hit: false };
+  }
+
+  function rectDistToPlayer(rect) {
+    const closestX = Math.max(rect.x, Math.min(state.x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(state.y, rect.y + rect.h));
+    return Math.hypot(state.x - closestX, state.y - closestY);
+  }
+
+  function findNearestRibbon() {
+    let best = null;
+    let bestDist = 68;
+    for (const r of runtime.ribbons) {
+      if (r.cut) continue;
+      const d = rectDistToPlayer(r);
+      if (d < bestDist) {
+        bestDist = d;
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  function findNearestBlock() {
+    let best = null;
+    let bestDist = 68;
+    for (const b of runtime.blocks) {
+      if (b.broken) continue;
+      const d = rectDistToPlayer(b);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  function spawnToolBurst(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 120;
+      dustPuffs.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        r: 4 + Math.random() * 5,
+        color,
+        life: 0,
+        maxLife: 0.42 + Math.random() * 0.25,
+      });
+    }
+  }
+
+  function useActiveTool() {
+    if (state.activeTool === "scissors") {
+      const ribbon = findNearestRibbon();
+      if (ribbon) {
+        ribbon.cut = true;
+        state.swingTimer = 0.22;
+        spawnToolBurst(ribbon.x + ribbon.w / 2, ribbon.y + ribbon.h / 2, "#D1193E", 16);
+        return true;
+      }
+    }
+
+    if (state.activeTool === "hammer") {
+      const block = findNearestBlock();
+      if (block) {
+        block.broken = true;
+        state.swingTimer = 0.24;
+        spawnToolBurst(block.x + block.w / 2, block.y + block.h / 2, "#D6B6BE", 18);
+        return true;
+      }
+    }
+
+    if (state.activeTool === "flashlight") {
+      if (callbacks.onToggleFlashlight) {
+        callbacks.onToggleFlashlight();
+        return true;
+      }
+    }
+
+    if (state.activeTool === "key") {
+      state.swingTimer = 0.2;
+      spawnToolBurst(
+        state.x + Math.cos(state.facingAngle) * 26,
+        state.y + Math.sin(state.facingAngle) * 22,
+        "#FFC756",
+        10
+      );
+      return true;
+    }
+
+    return false;
+  }
+
+  function findClosestInteractTarget() {
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const box of runtime.boxes) {
+      if (box.opened) continue;
+      const d = Math.hypot(box.x - state.x, box.y - state.y);
+      if (d <= BOX_INTERACT_DIST && d < bestDist) {
+        bestDist = d;
+        best = { type: "box", obj: box, dist: d };
+      }
+    }
+
+    for (const note of runtime.notes) {
+      const d = Math.hypot(note.x - state.x, note.y - state.y);
+      if (d <= BOX_INTERACT_DIST && d < bestDist) {
+        bestDist = d;
+        best = { type: "note", obj: note, dist: d };
+      }
+    }
+
+    const cdist = Math.hypot(companion.x - state.x, companion.y - state.y);
+    if (cdist <= COMPANION_INTERACT_DIST && cdist < bestDist) {
+      best = { type: "companion", obj: companion, dist: cdist };
+    }
+
+    return best;
+  }
+
+  function triggerLoveCheer() {
+    const cdist = Math.hypot(state.x - companion.x, state.y - companion.y);
+    if (cdist > COMPANION_INTERACT_DIST) return;
+    if (callbacks.onCloseDialogIfOpen) callbacks.onCloseDialogIfOpen();
+    companion.sayTimer = 0;
+    companion.sayText = "";
+    state.cheerTimer = CHEER_DURATION;
+    companion.cheerTimer = CHEER_DURATION;
+    state.facingAngle = Math.atan2(companion.y - state.y, companion.x - state.x);
+    companion.facingAngle = Math.atan2(state.y - companion.y, state.x - companion.x);
+    if (state.isGrounded) {
+      state.vz = 360;
+      state.isGrounded = false;
+      state.squashY = 1.16;
+    }
+    spawnHearts((state.x + companion.x) / 2, (state.y + companion.y) / 2 - 44, 3);
+    heartSpawnTimer = 0.45;
+  }
+
+  function triggerInteract() {
+    if (callbacks.onCloseDialogIfOpen && callbacks.onCloseDialogIfOpen()) {
+      return;
+    }
+
+    // Check nearby ribbon barrier (Scissors)
+    const nearRibbon = findNearestRibbon();
+    if (nearRibbon) {
+      if (state.activeTool === "scissors") {
+        useActiveTool();
+        return;
+      }
+      if (callbacks.onShowDialog) {
+        callbacks.onShowDialog("Ribbon Barrier", "These ribbons are tied tight! Equip your Scissors to cut them.");
+      }
+      return;
+    }
+
+    // Check nearby cracked block (Hammer)
+    const nearBlock = findNearestBlock();
+    if (nearBlock) {
+      if (state.activeTool === "hammer") {
+        useActiveTool();
+        return;
+      }
+      if (callbacks.onShowDialog) {
+        callbacks.onShowDialog("Cracked Block", "This block looks fragile! Equip your Hammer to smash it.");
+      }
+      return;
+    }
+
+    const target = findClosestInteractTarget();
+    if (!target) return;
+
+    if (target.type === "box") {
+      const box = target.obj;
+      box.opened = true;
+      box.pop = 1;
+      spawnDust(box.x, box.y, 6);
+      if (callbacks.onCollectItem) {
+        callbacks.onCollectItem(box.itemId, totalGiftBoxes());
+      }
+      return;
+    }
+
+    if (target.type === "note") {
+      const note = target.obj;
+      note.opened = true;
+      note.pop = 1;
+      if (callbacks.onShowDialog) {
+        callbacks.onShowDialog(note.title || "Note", note.text || "");
+      }
+      return;
+    }
+
+    if (target.type === "companion") {
+      state.facingAngle = Math.atan2(companion.y - state.y, companion.x - state.x);
+      companion.facingAngle = Math.atan2(state.y - companion.y, state.x - companion.x);
+      companion.sayTimer = 0;
+      companion.sayText = "";
+      companion.talkCooldown = 6.5;
+      const line = COMPANION_HINTS.lines[hintIndex % COMPANION_HINTS.lines.length];
+      hintIndex++;
+      if (callbacks.onShowDialog) {
+        callbacks.onShowDialog(COMPANION_HINTS.title, line);
+      }
+    }
+  }
+
+  function shortestAngleDelta(from, to) {
+    let diff = (to - from + Math.PI) % (Math.PI * 2);
+    if (diff < 0) diff += Math.PI * 2;
+    return diff - Math.PI;
+  }
+
+  // Editor keyboard shortcuts map
+  const EDITOR_TOOL_KEYS = {
+    Digit1: "select",
+    Digit2: "wall",
+    Digit3: "box_scissors",
+    Digit4: "box_flashlight",
+    Digit5: "box_hammer",
+    Digit6: "box_key",
+    Digit7: "crate",
+    Digit8: "ribbon",
+    Digit9: "block",
+    Digit0: "note",
+    KeyG: "spawn",
+  };
+
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+
+    // Secret Developer Level Editor toggle: Ctrl+Shift+E (or Cmd+Shift+E)
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && code === "KeyE" && !e.repeat) {
+      e.preventDefault();
+      if (!paused) {
+        setEditorOpen(!editorOpen);
+      }
+      return;
+    }
+
+    if (code === "Escape" || code === "KeyP") {
+      e.preventDefault();
+      if (callbacks.onTogglePause) callbacks.onTogglePause();
+      return;
+    }
+    if (paused) return;
+
+    // Editor-only shortcuts when editor panel is open
+    if (editorOpen) {
+      if (code === "KeyT" && !e.repeat) {
+        e.preventDefault();
+        togglePlaytest();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && code === "KeyZ" && !e.repeat && isEditing()) {
+        e.preventDefault();
+        undoEditor();
+        return;
+      }
+      if (isEditing()) {
+        if (EDITOR_TOOL_KEYS[code] && !e.repeat) {
+          e.preventDefault();
+          setEditorTool(EDITOR_TOOL_KEYS[code]);
+          return;
+        }
+        if ((code === "Delete" || code === "Backspace") && !e.repeat && selectedRef) {
+          e.preventDefault();
+          deleteEditorObject(selectedRef);
+          return;
+        }
+        if (
+          code === "Space" ||
+          code === "ArrowUp" ||
+          code === "ArrowDown" ||
+          code === "ArrowLeft" ||
+          code === "ArrowRight"
+        ) {
+          e.preventDefault();
+        }
+        keys.add(code);
+        return;
+      }
+    }
+
+    // Normal gameplay / playtest controls
+    if (code === "KeyE" && !e.repeat) {
+      e.preventDefault();
+      triggerInteract();
+      return;
+    }
+    if (code === "KeyF" && !e.repeat) {
+      e.preventDefault();
+      // If standing next to a matching obstacle, F uses the tool; otherwise secret cheer!
+      const nearObstacle =
+        (state.activeTool === "scissors" && findNearestRibbon()) ||
+        (state.activeTool === "hammer" && findNearestBlock());
+      if (nearObstacle) {
+        useActiveTool();
+        return;
+      }
+      const cdist = Math.hypot(state.x - companion.x, state.y - companion.y);
+      if (cdist <= COMPANION_INTERACT_DIST) {
+        triggerLoveCheer();
+      } else {
+        useActiveTool();
+      }
+      return;
+    }
+    if (
+      code === "Space" ||
+      code === "ArrowUp" ||
+      code === "ArrowDown" ||
+      code === "ArrowLeft" ||
+      code === "ArrowRight"
+    ) {
+      e.preventDefault();
+    }
+    if (code === "Space" && !keys.has("Space")) {
+      state.jumpBufferTimer = JUMP_BUFFER_TIME;
+    }
+    keys.add(code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  window.addEventListener("blur", () => {
+    keys.clear();
+    dragAction = null;
+  });
+
+  // ========================================================================
+  // EDITOR POINTER INTERACTIONS
+  // ========================================================================
+  canvas.addEventListener("contextmenu", (e) => {
+    if (isEditing()) e.preventDefault();
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (paused || !isEditing()) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const worldPt = screenToWorld(sx, sy);
+    const free = e.altKey;
+    const wx = snapVal(worldPt.x, free);
+    const wy = snapVal(worldPt.y, free);
+
+    // Pan with right-click, middle-click, or Space + left-click
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && keys.has("Space"))) {
+      dragAction = {
+        type: "pan",
+        button: e.button,
+        startSX: sx,
+        startSY: sy,
+        startCamX: editorCamX,
+        startCamY: editorCamY,
+        moved: false,
+      };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+
+    if (e.button !== 0) return;
+
+    if (editorTool === "select") {
+      const hit = hitTestEditorObject(worldPt.x, worldPt.y);
+      if (hit) {
+        selectedRef = { kind: hit.kind, id: hit.id };
+        dragAction = {
+          type: "move",
+          ref: { kind: hit.kind, id: hit.id },
+          startWX: worldPt.x,
+          startWY: worldPt.y,
+          origX: hit.obj.x,
+          origY: hit.obj.y,
+          pushedUndo: false,
+          moved: false,
+        };
+        canvas.setPointerCapture(e.pointerId);
+      } else {
+        selectedRef = null;
+      }
+      return;
+    }
+
+    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block") {
+      dragAction = {
+        type: "draw",
+        tool: editorTool,
+        startX: wx,
+        startY: wy,
+        currX: wx,
+        currY: wy,
+      };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (
+      editorTool === "box_scissors" ||
+      editorTool === "box_flashlight" ||
+      editorTool === "box_hammer" ||
+      editorTool === "box_key"
+    ) {
+      const itemId = editorTool.replace("box_", "");
+      pushUndo();
+      const existing = !e.shiftKey ? levelData.boxes.find((b) => b.itemId === itemId) : null;
+      if (existing) {
+        existing.x = wx;
+        existing.y = wy;
+        selectedRef = { kind: "box", id: existing.id };
+      } else {
+        const newBox = { id: generateId(`gift_${itemId}`), x: wx, y: wy, itemId };
+        levelData.boxes.push(newBox);
+        selectedRef = { kind: "box", id: newBox.id };
+      }
+      commitLevelChange();
+      return;
+    }
+
+    if (editorTool === "crate") {
+      pushUndo();
+      const c = { id: generateId("crate"), x: wx - 23, y: wy - 23, w: 46, h: 46 };
+      c.x = snapVal(c.x, free);
+      c.y = snapVal(c.y, free);
+      levelData.crates.push(c);
+      selectedRef = { kind: "crate", id: c.id };
+      commitLevelChange();
+      return;
+    }
+
+    if (editorTool === "note") {
+      const noteTitle = window.prompt("Note title:", "Little Note");
+      if (noteTitle === null) return;
+      const noteText = window.prompt("Note message:", "Write a sweet message here!");
+      if (noteText === null) return;
+      pushUndo();
+      const n = {
+        id: generateId("note"),
+        x: wx,
+        y: wy,
+        title: noteTitle.trim() || "Note",
+        text: noteText.trim(),
+      };
+      levelData.notes.push(n);
+      selectedRef = { kind: "note", id: n.id };
+      commitLevelChange();
+      return;
+    }
+
+    if (editorTool === "spawn") {
+      pushUndo();
+      levelData.spawn.x = wx;
+      levelData.spawn.y = wy;
+      selectedRef = { kind: "spawn", id: "spawn" };
+      commitLevelChange();
+      resetActorsToSpawn();
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!isEditing()) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const worldPt = screenToWorld(sx, sy);
+    cursorFreeMode = e.altKey;
+    cursorWorldX = worldPt.x;
+    cursorWorldY = worldPt.y;
+    cursorSnappedX = snapVal(worldPt.x, cursorFreeMode);
+    cursorSnappedY = snapVal(worldPt.y, cursorFreeMode);
+    updateEditorCoordsUI();
+
+    if (!dragAction) return;
+
+    if (dragAction.type === "pan") {
+      const dx = sx - dragAction.startSX;
+      const dy = sy - dragAction.startSY;
+      if (Math.hypot(dx, dy) > 4) dragAction.moved = true;
+      editorCamX = dragAction.startCamX - dx / editorZoom;
+      editorCamY = dragAction.startCamY - dy / editorZoom;
+      return;
+    }
+
+    if (dragAction.type === "move") {
+      const obj = getSelectedObject();
+      if (!obj) return;
+      const dx = worldPt.x - dragAction.startWX;
+      const dy = worldPt.y - dragAction.startWY;
+      if (!dragAction.moved && Math.hypot(dx, dy) > 2) {
+        dragAction.moved = true;
+        if (!dragAction.pushedUndo) {
+          pushUndo();
+          dragAction.pushedUndo = true;
+        }
+      }
+      if (dragAction.moved) {
+        obj.x = snapVal(dragAction.origX + dx, e.altKey);
+        obj.y = snapVal(dragAction.origY + dy, e.altKey);
+        runtime = buildRuntime(levelData);
+        if (dragAction.ref.kind === "spawn") {
+          resetActorsToSpawn();
+        }
+      }
+      return;
+    }
+
+    if (dragAction.type === "draw") {
+      dragAction.currX = cursorSnappedX;
+      dragAction.currY = cursorSnappedY;
+    }
+  });
+
+  function finishPointerDrag(e) {
+    if (!dragAction) return;
+    const action = dragAction;
+    dragAction = null;
+    if (e.pointerId !== undefined && canvas.hasPointerCapture(e.pointerId)) {
+      canvas.releasePointerCapture(e.pointerId);
+    }
+    canvas.style.cursor = isEditing() ? (editorTool === "select" ? "default" : "crosshair") : "default";
+
+    if (action.type === "pan") {
+      // Quick right-click (no drag) deletes object under cursor
+      if (action.button === 2 && !action.moved && isEditing()) {
+        const rect = canvas.getBoundingClientRect();
+        const worldPt = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const hit = hitTestEditorObject(worldPt.x, worldPt.y);
+        if (hit && hit.kind !== "spawn") {
+          deleteEditorObject({ kind: hit.kind, id: hit.id });
+        }
+      }
+      return;
+    }
+
+    if (action.type === "move" && action.moved) {
+      commitLevelChange();
+      return;
+    }
+
+    if (action.type === "draw") {
+      const rx = Math.min(action.startX, action.currX);
+      const ry = Math.min(action.startY, action.currY);
+      const rw = Math.max(GRID_SIZE, Math.abs(action.currX - action.startX));
+      const rh = Math.max(GRID_SIZE, Math.abs(action.currY - action.startY));
+      pushUndo();
+      const item = { id: generateId(action.tool), x: rx, y: ry, w: rw, h: rh };
+      const list = findDataArray(action.tool);
+      if (list) list.push(item);
+      selectedRef = { kind: action.tool, id: item.id };
+      commitLevelChange();
+    }
+  }
+
+  canvas.addEventListener("pointerup", finishPointerDrag);
+  canvas.addEventListener("pointercancel", finishPointerDrag);
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (!isEditing()) return;
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      editorZoom = Math.min(1.8, Math.max(0.4, Number((editorZoom + delta).toFixed(2))));
+    },
+    { passive: false }
+  );
+
+  // ========================================================================
+  // FLAT, OUTLINE-FREE DRAWING HELPERS
+  // ========================================================================
+  function drawRoundedTrapezoid(x, y, topW, botW, h, r) {
+    const xtl = x - topW / 2;
+    const xtr = x + topW / 2;
+    const xbl = x - botW / 2;
+    const xbr = x + botW / 2;
+    const yt = y - h / 2;
+    const yb = y + h / 2;
+    ctx.beginPath();
+    ctx.moveTo(xtl + r, yt);
+    ctx.lineTo(xtr - r, yt);
+    ctx.quadraticCurveTo(xtr, yt, xtr, yt + r);
+    ctx.lineTo(xbr, yb - r);
+    ctx.quadraticCurveTo(xbr, yb, xbr - r, yb);
+    ctx.lineTo(xbl + r, yb);
+    ctx.quadraticCurveTo(xbl, yb, xbl, yb - r);
+    ctx.lineTo(xtl, yt + r);
+    ctx.quadraticCurveTo(xtl, yt, xtl + r, yt);
+    ctx.closePath();
+  }
+
+  function drawCircle(x, y, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawRedRibbon(x, y, scale = 1, tilt = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = "#B81435";
+    ctx.beginPath();
+    ctx.ellipse(-4.5, 6.5, 3.2, 6.5, 0.35, 0, Math.PI * 2);
+    ctx.ellipse(4.5, 6.5, 3.2, 6.5, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#D1193E";
+    ctx.beginPath();
+    ctx.ellipse(-9, 0, 8.8, 5.8, -0.22, 0, Math.PI * 2);
+    ctx.ellipse(9, 0, 8.8, 5.8, 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#A81130";
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawConnectedArm(shoulderX, shoulderY, angle, len, thickness, handRadius, color, handColor) {
+    ctx.save();
+    ctx.translate(shoulderX, shoulderY);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-thickness / 2, -thickness * 0.45, thickness, len + thickness * 0.45, thickness / 2);
+    ctx.fill();
+    ctx.fillStyle = handColor;
+    ctx.beginPath();
+    ctx.arc(0, len, handRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawConnectedLeg(hipX, hipY, angle, len, w, color) {
+    ctx.save();
+    ctx.translate(hipX, hipY);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -w * 0.4, w, len + w * 0.4, w / 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawChibi(actor, palette) {
+    const sx = actor.x;
+    const sy = actor.y;
+
+    const speed = Math.hypot(actor.vx, actor.vy);
+    const speedRatio = Math.min(speed / RUN_SPEED, 1);
+    const isMoving = speed > 10;
+    const stride = isMoving ? Math.sin(actor.walkCycle) : 0;
+    const bob =
+      actor.isGrounded && isMoving
+        ? Math.abs(Math.sin(actor.walkCycle)) * (4 + speedRatio * 5.5)
+        : actor.isGrounded
+          ? Math.sin(actor.walkCycle) * 1.3
+          : 0;
+
+    const fx = Math.cos(actor.facingAngle);
+    const fy = Math.sin(actor.facingAngle);
+    let view = "down";
+    if (Math.abs(fx) > Math.abs(fy) * 0.95) {
+      view = fx >= 0 ? "right" : "left";
+    } else {
+      view = fy >= 0 ? "down" : "up";
+    }
+
+    const heightScale = Math.max(0.45, 1 - actor.z * 0.0042);
+    ctx.save();
+    ctx.translate(sx, sy + 22);
+    ctx.fillStyle = `rgba(122, 24, 46, ${0.22 * heightScale})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24 * heightScale, 9 * heightScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const liftY = actor.z * 0.65 + bob;
+    const squashXZ = 1 / Math.sqrt(actor.squashY);
+    const bodyScale = 1 + actor.z * 0.0014;
+
+    const jumping = !actor.isGrounded;
+    const cheering = actor.cheerTimer > 0;
+    const armsUp = jumping || cheering;
+    const cheerWave = cheering ? Math.sin(actor.cheerPhase) * 0.32 : 0;
+    const toolSwing =
+      palette === GIRL_PALETTE && state.swingTimer > 0
+        ? Math.sin(state.swingTimer * 26) * 0.65
+        : 0;
+
+    ctx.save();
+    ctx.translate(sx, sy - liftY);
+    if (cheering) {
+      ctx.rotate(Math.sin(actor.cheerPhase * 0.5) * 0.07);
+    }
+    ctx.scale(squashXZ * bodyScale, actor.squashY * bodyScale);
+
+    const legPhase = actor.isGrounded ? stride * (0.28 + speedRatio * 0.24) : 0;
+    const legBob = actor.isGrounded ? stride * (3.5 + speedRatio * 3.5) : 0;
+    const armPhase = actor.isGrounded ? stride * (0.22 + speedRatio * 0.25) : 0;
+
+    if (view === "down" || view === "up") {
+      const isBack = view === "up";
+      const leftLegY = 8 + (jumping ? -3 : legBob * 0.55);
+      const rightLegY = 8 + (jumping ? -2 : -legBob * 0.55);
+      drawConnectedLeg(-7.5, leftLegY, jumping ? 0.14 : legPhase * 0.25, 14, 12, palette.leg);
+      drawConnectedLeg(7.5, rightLegY, jumping ? -0.14 : -legPhase * 0.25, 14, 12, palette.leg);
+
+      const lArmAngle = armsUp ? 2.6 + cheerWave : 0.24 + armPhase * 0.35;
+      const rArmAngle = armsUp ? -2.6 + cheerWave : -0.24 + armPhase * 0.35 + toolSwing;
+      drawConnectedArm(-12.5, -7, lArmAngle, 15, 10, 5.8, palette.sleeve, palette.skin);
+      drawConnectedArm(12.5, -7, rArmAngle, 15, 10, 5.8, palette.sleeve, palette.skin);
+
+      ctx.fillStyle = palette.body;
+      drawRoundedTrapezoid(0, -1, 26, 33, 25, 9.5);
+      ctx.fill();
+      ctx.fillStyle = palette.sleeve;
+      ctx.beginPath();
+      ctx.ellipse(0, 8.5, 13.5, 4.5, 0, 0, Math.PI);
+      ctx.fill();
+
+      const headY = -25;
+      if (palette.shortHair) {
+        if (isBack) {
+          drawCircle(0, headY, 23.5, palette.skin);
+          ctx.fillStyle = palette.hair;
+          ctx.beginPath();
+          ctx.arc(0, headY - 1, 24.2, Math.PI * 0.78, Math.PI * 2.22);
+          ctx.quadraticCurveTo(10, headY + 11, 0, headY + 8);
+          ctx.quadraticCurveTo(-10, headY + 11, -18.5, headY + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = palette.hairShade;
+          ctx.beginPath();
+          ctx.arc(0, headY + 1, 22, 0.35, Math.PI - 0.35);
+          ctx.quadraticCurveTo(0, headY + 12, -19.5, headY + 8.5);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          drawCircle(0, headY, 23.5, palette.skin);
+          ctx.fillStyle = palette.hair;
+          ctx.beginPath();
+          ctx.arc(0, headY - 2, 24.2, Math.PI * 0.94, Math.PI * 2.06);
+          ctx.quadraticCurveTo(19, headY - 2, 13, headY - 8);
+          ctx.quadraticCurveTo(3, headY - 1, -4, headY - 9);
+          ctx.quadraticCurveTo(-13, headY - 2, -23.5, headY + 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = palette.hairShade;
+          ctx.beginPath();
+          ctx.arc(0, headY - 2, 24.2, Math.PI * 1.15, Math.PI * 1.48);
+          ctx.quadraticCurveTo(-6, headY - 17, -19, headY - 12);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (isBack) {
+        drawCircle(0, headY, 24, palette.hair);
+        ctx.fillStyle = palette.hairShade;
+        ctx.beginPath();
+        ctx.arc(0, headY + 2, 22, 0.25, Math.PI - 0.25);
+        ctx.fill();
+        if (palette.ribbon) drawRedRibbon(0, headY - 8, 1.05, 0);
+      } else {
+        drawCircle(0, headY, 24.5, palette.hair);
+        ctx.fillStyle = palette.skin;
+        ctx.beginPath();
+        ctx.ellipse(0, headY + 4, 17, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = palette.hair;
+        ctx.beginPath();
+        ctx.ellipse(-6, headY - 8, 12, 7.5, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(6, headY - 8, 12, 7.5, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        if (palette.ribbon) drawRedRibbon(10, headY - 21, 0.92, 0.3);
+      }
+    } else {
+      const facingDir = view === "right" ? 1 : -1;
+      ctx.scale(facingDir, 1);
+
+      drawConnectedLeg(-2, 8 + (jumping ? -3 : 0), jumping ? 0.45 : legPhase, 14, 11.5, palette.legBack);
+      drawConnectedLeg(2, 8 + (jumping ? -4 : 0), jumping ? -0.45 : -legPhase, 14, 11.5, palette.leg);
+
+      const bArmAngle = armsUp ? -2.45 + cheerWave : armPhase * 1.1;
+      drawConnectedArm(2, -7, bArmAngle, 15, 9.5, 5.5, palette.bodyBack, palette.skinBack);
+
+      ctx.fillStyle = palette.body;
+      drawRoundedTrapezoid(0, -1, 19, 26, 25, 8.5);
+      ctx.fill();
+
+      const fArmAngle = armsUp ? -2.65 - cheerWave : -armPhase * 1.1 - toolSwing;
+      if (!armsUp) {
+        drawConnectedArm(0, -7, fArmAngle, 15, 10, 5.8, palette.sleeve, palette.skin);
+      }
+
+      const headY = -25;
+      if (palette.shortHair) {
+        drawCircle(0, headY, 23.5, palette.skin);
+        ctx.fillStyle = palette.hair;
+        ctx.beginPath();
+        ctx.arc(-1.5, headY - 2, 24.2, Math.PI * 0.65, Math.PI * 2.02);
+        ctx.quadraticCurveTo(18, headY - 3, 12, headY - 9);
+        ctx.quadraticCurveTo(3, headY - 3, -5, headY - 6);
+        ctx.quadraticCurveTo(-13, headY + 4, -12, headY + 19);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        drawCircle(-2, headY, 24, palette.hair);
+        ctx.fillStyle = palette.skin;
+        ctx.beginPath();
+        ctx.ellipse(9, headY + 4, 13, 14.5, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = palette.hair;
+        ctx.beginPath();
+        ctx.ellipse(4, headY - 8, 12, 7.5, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        if (palette.ribbon) drawRedRibbon(-10, headY - 19, 0.95, -0.42);
+      }
+
+      if (armsUp) {
+        drawConnectedArm(0, -7, fArmAngle, 15, 10, 5.8, palette.sleeve, palette.skin);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawGiftBox(box) {
+    const scale = 1 + box.pop * 0.16;
+    ctx.fillStyle = "rgba(122, 24, 46, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(box.x, box.y + 18, 26, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(box.x, box.y);
+    ctx.scale(scale, scale);
+
+    if (!box.opened) {
+      ctx.fillStyle = "#FAE8EC";
+      ctx.beginPath();
+      ctx.roundRect(-22, -10, 44, 28, 6);
+      ctx.fill();
+
+      ctx.fillStyle = "#F1D4DA";
+      ctx.beginPath();
+      ctx.roundRect(-22, 6, 44, 12, [0, 0, 6, 6]);
+      ctx.fill();
+
+      ctx.fillStyle = "#D1193E";
+      ctx.fillRect(-5, -10, 10, 28);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(-25, -20, 50, 13, 5);
+      ctx.fill();
+
+      ctx.fillStyle = "#D1193E";
+      ctx.fillRect(-5, -20, 10, 13);
+
+      drawRedRibbon(0, -22, 0.9, 0);
+    } else {
+      ctx.fillStyle = "#E8CBD1";
+      ctx.beginPath();
+      ctx.roundRect(-22, -8, 44, 26, 6);
+      ctx.fill();
+
+      ctx.fillStyle = "#B88C96";
+      ctx.beginPath();
+      ctx.roundRect(-18, -8, 36, 10, 3);
+      ctx.fill();
+
+      ctx.fillStyle = "#D1193E";
+      ctx.fillRect(-5, 0, 10, 18);
+
+      ctx.save();
+      ctx.translate(-14, -18);
+      ctx.rotate(-0.42);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(-22, -6, 44, 12, 5);
+      ctx.fill();
+      ctx.fillStyle = "#D1193E";
+      ctx.fillRect(-5, -6, 10, 12);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    if (isEditing()) {
+      ctx.save();
+      ctx.fillStyle = "rgba(43, 22, 31, 0.85)";
+      ctx.font = "700 12px 'Patrick Hand', cursive";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(box.itemId, box.x, box.y - 34);
+      ctx.restore();
+    }
+  }
+
+  function drawNoteBox(note) {
+    const scale = 1 + note.pop * 0.14;
+    ctx.fillStyle = "rgba(122, 24, 46, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(note.x, note.y + 15, 22, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(note.x, note.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = note.opened ? "#E8CBD1" : "#FAE8EC";
+    ctx.beginPath();
+    ctx.roundRect(-20, -10, 40, 26, 6);
+    ctx.fill();
+
+    ctx.fillStyle = "#FFC756";
+    ctx.beginPath();
+    ctx.arc(0, 2, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    if (isEditing()) {
+      ctx.save();
+      ctx.fillStyle = "rgba(43, 22, 31, 0.85)";
+      ctx.font = "700 12px 'Patrick Hand', cursive";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("note", note.x, note.y - 18);
+      ctx.restore();
+    }
+  }
+
+  function drawPromptE(wx, wy) {
+    const py = wy + Math.sin(promptPhase * 5) * 3;
+    ctx.save();
+    ctx.fillStyle = "#D1193E";
+    ctx.beginPath();
+    ctx.roundRect(wx - 15, py - 15, 30, 30, 8);
+    ctx.fill();
+    ctx.fillStyle = "#FAE8EC";
+    ctx.beginPath();
+    ctx.roundRect(wx - 12, py - 12, 24, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = "#D1193E";
+    ctx.font = "700 16px 'Patrick Hand', cursive";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("E", wx, py + 1);
+    ctx.restore();
+  }
+
+  function drawSpeechBubble(actor, text) {
+    if (!text) return;
+    const sx = actor.x;
+    const sy = actor.y;
+
+    ctx.save();
+    ctx.font = "600 15px 'Patrick Hand', cursive";
+    const padX = 12;
+    const textW = ctx.measureText(text).width;
+    const bw = Math.min(260, textW + padX * 2);
+    const bh = 30;
+    const bx = sx - bw / 2;
+    const by = sy - 80 - actor.z * 0.65;
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 10);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(sx - 6, by + bh);
+    ctx.lineTo(sx + 6, by + bh);
+    ctx.lineTo(sx, by + bh + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#7A1E32";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, sx, by + bh / 2 + 1);
+    ctx.restore();
+  }
+
+  function drawEditorOverlay() {
+    const camX = editorCamX;
+    const camY = editorCamY;
+    const z = editorZoom;
+    const halfW = width / (2 * z);
+    const halfH = height / (2 * z);
+
+    const minX = Math.floor((camX - halfW) / GRID_SIZE) * GRID_SIZE;
+    const maxX = Math.ceil((camX + halfW) / GRID_SIZE) * GRID_SIZE;
+    const minY = Math.floor((camY - halfH) / GRID_SIZE) * GRID_SIZE;
+    const maxY = Math.ceil((camY + halfH) / GRID_SIZE) * GRID_SIZE;
+
+    // 20px minor grid
+    ctx.strokeStyle = "rgba(122, 30, 50, 0.08)";
+    ctx.lineWidth = 1 / z;
+    ctx.beginPath();
+    for (let x = minX; x <= maxX; x += GRID_SIZE) {
+      ctx.moveTo(x, minY);
+      ctx.lineTo(x, maxY);
+    }
+    for (let y = minY; y <= maxY; y += GRID_SIZE) {
+      ctx.moveTo(minX, y);
+      ctx.lineTo(maxX, y);
+    }
+    ctx.stroke();
+
+    // 100px major grid
+    const majMinX = Math.floor((camX - halfW) / 100) * 100;
+    const majMaxX = Math.ceil((camX + halfW) / 100) * 100;
+    const majMinY = Math.floor((camY - halfH) / 100) * 100;
+    const majMaxY = Math.ceil((camY + halfH) / 100) * 100;
+    ctx.strokeStyle = "rgba(122, 30, 50, 0.16)";
+    ctx.lineWidth = 1.2 / z;
+    ctx.beginPath();
+    for (let x = majMinX; x <= majMaxX; x += 100) {
+      ctx.moveTo(x, minY);
+      ctx.lineTo(x, maxY);
+    }
+    for (let y = majMinY; y <= majMaxY; y += 100) {
+      ctx.moveTo(minX, y);
+      ctx.lineTo(maxX, y);
+    }
+    ctx.stroke();
+
+    // World origin axes
+    ctx.strokeStyle = "rgba(209, 25, 62, 0.35)";
+    ctx.lineWidth = 1.6 / z;
+    ctx.beginPath();
+    ctx.moveTo(minX, 0);
+    ctx.lineTo(maxX, 0);
+    ctx.moveTo(0, minY);
+    ctx.lineTo(0, maxY);
+    ctx.stroke();
+
+    // Dashed green SPAWN marker
+    ctx.save();
+    ctx.strokeStyle = "#1E8E5A";
+    ctx.lineWidth = 2.5 / z;
+    ctx.setLineDash([6 / z, 5 / z]);
+    ctx.beginPath();
+    ctx.arc(levelData.spawn.x, levelData.spawn.y, 24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#1E8E5A";
+    ctx.font = `700 ${Math.round(12 / Math.min(z, 1))}px 'Patrick Hand', cursive`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("SPAWN", levelData.spawn.x, levelData.spawn.y + 28);
+    ctx.restore();
+
+    // Selected object highlight
+    if (selectedRef) {
+      const obj = getSelectedObject();
+      if (obj) {
+        ctx.save();
+        ctx.strokeStyle = "#FFC756";
+        ctx.lineWidth = 3 / z;
+        ctx.setLineDash([6 / z, 4 / z]);
+        if (selectedRef.kind === "box") {
+          ctx.strokeRect(obj.x - 28, obj.y - 28, 56, 52);
+        } else if (selectedRef.kind === "note") {
+          ctx.strokeRect(obj.x - 24, obj.y - 16, 48, 36);
+        } else if (selectedRef.kind === "spawn") {
+          ctx.beginPath();
+          ctx.arc(obj.x, obj.y, 28, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(obj.x - 4, obj.y - 4, obj.w + 8, obj.h + 8);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Active drag-draw preview rectangle
+    if (dragAction && dragAction.type === "draw") {
+      const rx = Math.min(dragAction.startX, dragAction.currX);
+      const ry = Math.min(dragAction.startY, dragAction.currY);
+      const rw = Math.max(GRID_SIZE, Math.abs(dragAction.currX - dragAction.startX));
+      const rh = Math.max(GRID_SIZE, Math.abs(dragAction.currY - dragAction.startY));
+      ctx.save();
+      ctx.fillStyle = "rgba(209, 25, 62, 0.2)";
+      ctx.strokeStyle = "#FFC756";
+      ctx.lineWidth = 2.5 / z;
+      ctx.setLineDash([6 / z, 4 / z]);
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.restore();
+    }
+  }
+
+  const GIRL_PALETTE = {
+    body: "#D1193E",
+    sleeve: "#B51435",
+    bodyBack: "#9E102E",
+    hair: "#231C20",
+    hairShade: "#171215",
+    skin: "#FDEBE4",
+    skinBack: "#EBD5CC",
+    leg: "#FDEBE4",
+    legBack: "#EBD5CC",
+    ribbon: true,
+  };
+
+  const BOY_PALETTE = {
+    body: "#FFC756",
+    sleeve: "#E5AD3D",
+    bodyBack: "#D1982A",
+    hair: "#231C20",
+    hairShade: "#171215",
+    skin: "#FDEBE4",
+    skinBack: "#EBD5CC",
+    leg: "#FDEBE4",
+    legBack: "#EBD5CC",
+    ribbon: false,
+    shortHair: true,
+  };
+
+  let lastTime = performance.now();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (!paused) {
+      if (isEditing()) {
+        // Editor camera pan with WASD / Arrow keys
+        let px =
+          (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
+          (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+        let py =
+          (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
+          (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
+        if (px !== 0 || py !== 0) {
+          const boost = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.8 : 1;
+          const panSpeed = (520 * boost) / editorZoom;
+          editorCamX += px * panSpeed * dt;
+          editorCamY += py * panSpeed * dt;
+        }
+        canvas.style.cursor = dragAction && dragAction.type === "pan"
+          ? "grabbing"
+          : editorTool === "select"
+            ? "default"
+            : "crosshair";
+      } else {
+        promptPhase += dt;
+        if (state.swingTimer > 0) state.swingTimer = Math.max(0, state.swingTimer - dt);
+
+        if (state.cheerTimer > 0) {
+          state.cheerTimer = Math.max(0, state.cheerTimer - dt);
+          state.cheerPhase += dt * 16;
+        }
+        if (companion.cheerTimer > 0) {
+          companion.cheerTimer = Math.max(0, companion.cheerTimer - dt);
+          companion.cheerPhase += dt * 16;
+        }
+
+        let ix =
+          (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
+          (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+        let iy =
+          (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
+          (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
+
+        const isMoving = ix !== 0 || iy !== 0;
+        const isRunning = isMoving && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
+
+        if (isMoving) {
+          const len = Math.hypot(ix, iy);
+          ix /= len;
+          iy /= len;
+          const targetAngle = Math.atan2(iy, ix);
+          const diff = shortestAngleDelta(state.facingAngle, targetAngle);
+          state.facingAngle += diff * (1 - Math.exp(-14 * dt));
+        }
+
+        const targetSpeed = isMoving ? (isRunning ? RUN_SPEED : WALK_SPEED) : 0;
+        const accel = 1 - Math.exp(-14 * dt);
+        state.vx += (ix * targetSpeed - state.vx) * accel;
+        state.vy += (iy * targetSpeed - state.vy) * accel;
+
+        state.x += state.vx * dt;
+        state.y += state.vy * dt;
+
+        // Solid obstacle list for crate pushing and player collisions
+        const solidObstacles = [
+          ...runtime.walls,
+          ...runtime.ribbons.filter((r) => !r.cut),
+          ...runtime.blocks.filter((b) => !b.broken),
+        ];
+
+        // Non-inverted capped pushable crates
+        for (const crate of runtime.crates) {
+          const res = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, crate);
+          if (res.hit) {
+            const pushX = state.x - res.x;
+            const pushY = state.y - res.y;
+            const pushLen = Math.hypot(pushX, pushY);
+            const maxStep = 140 * dt;
+            const scale = pushLen > maxStep && pushLen > 0 ? maxStep / pushLen : 1;
+            const moveX = pushX * scale;
+            const moveY = pushY * scale;
+
+            const overlapsSolid = (tx, ty) => {
+              for (const w of solidObstacles) {
+                if (tx < w.x + w.w && tx + crate.w > w.x && ty < w.y + w.h && ty + crate.h > w.y) {
+                  return true;
+                }
+              }
+              for (const other of runtime.crates) {
+                if (other === crate) continue;
+                if (tx < other.x + other.w && tx + crate.w > other.x && ty < other.y + other.h && ty + crate.h > other.y) {
+                  return true;
+                }
+              }
+              return false;
+            };
+
+            if (!overlapsSolid(crate.x + moveX, crate.y)) crate.x += moveX;
+            if (!overlapsSolid(crate.x, crate.y + moveY)) crate.y += moveY;
+
+            const finalRes = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, crate);
+            state.x = finalRes.x;
+            state.y = finalRes.y;
+          }
+        }
+
+        // Solid collisions with walls, uncut ribbons, and unbroken blocks
+        for (const rect of solidObstacles) {
+          const res = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, rect);
+          state.x = res.x;
+          state.y = res.y;
+        }
+
+        // Soft radial collision with gift boxes and notes
+        for (const obj of [...runtime.boxes, ...runtime.notes]) {
+          const dx = state.x - obj.x;
+          const dy = state.y - obj.y;
+          const dist = Math.hypot(dx, dy);
+          const minSep = 36;
+          if (dist > 0 && dist < minSep) {
+            const push = (minSep - dist) / dist;
+            state.x += dx * push;
+            state.y += dy * push;
+          }
+          if (obj.pop > 0) obj.pop = Math.max(0, obj.pop - dt * 4);
+        }
+
+        const currentSpeed = Math.hypot(state.vx, state.vy);
+        if (state.isGrounded && currentSpeed > 10) {
+          state.walkCycle += (isRunning ? 14 : 9) * dt;
+          if (isRunning) {
+            state.dustTimer -= dt;
+            if (state.dustTimer <= 0) {
+              spawnDust(state.x, state.y + 16, 1);
+              state.dustTimer = 0.09;
+            }
+          }
+        } else if (state.isGrounded) {
+          state.walkCycle += 2.2 * dt;
+        }
+
+        // Jump with coyote time & jump buffer
+        if (state.isGrounded) state.coyoteTimer = COYOTE_TIME;
+        else state.coyoteTimer = Math.max(0, state.coyoteTimer - dt);
+        if (state.jumpBufferTimer > 0) state.jumpBufferTimer = Math.max(0, state.jumpBufferTimer - dt);
+
+        if (state.jumpBufferTimer > 0 && state.coyoteTimer > 0) {
+          state.vz = JUMP_VELOCITY;
+          state.isGrounded = false;
+          state.coyoteTimer = 0;
+          state.jumpBufferTimer = 0;
+          state.squashY = 1.18;
+          spawnDust(state.x, state.y + 16, 4);
+          if (companion.talkCooldown <= 0 && Math.random() < 0.35) {
+            companionSay(pick(COMPANION_LINES.jumping), 2.1);
+          }
+        }
+
+        if (state.cheerTimer > 0.15 && state.isGrounded) {
+          state.vz = 340;
+          state.isGrounded = false;
+          state.squashY = 1.15;
+          spawnDust(state.x, state.y + 16, 2);
+        }
+
+        if (!state.isGrounded) {
+          state.vz -= GRAVITY * dt;
+          state.z += state.vz * dt;
+          if (state.z <= 0) {
+            state.z = 0;
+            if (state.vz < -120) {
+              state.squashY = 0.82;
+              spawnDust(state.x, state.y + 16, 5);
+            }
+            state.vz = 0;
+            state.isGrounded = true;
+          }
+        }
+        state.squashY += (1 - state.squashY) * (1 - Math.exp(-14 * dt));
+
+        // Companion smoothly follows her around
+        const cdx = state.x - companion.x;
+        const cdy = state.y - companion.y;
+        const cdist = Math.hypot(cdx, cdy);
+        if (cdist > 72) {
+          const followSpeed = Math.min(RUN_SPEED * 0.92, (cdist - 56) * 4.2);
+          companion.vx = (cdx / cdist) * followSpeed;
+          companion.vy = (cdy / cdist) * followSpeed;
+          companion.x += companion.vx * dt;
+          companion.y += companion.vy * dt;
+          const cAngle = Math.atan2(cdy, cdx);
+          companion.facingAngle += shortestAngleDelta(companion.facingAngle, cAngle) * (1 - Math.exp(-10 * dt));
+          companion.walkCycle += (followSpeed > 240 ? 13 : 8.5) * dt;
+        } else {
+          companion.vx *= 0.8;
+          companion.vy *= 0.8;
+          companion.walkCycle += 2.2 * dt;
+        }
+
+        // Companion mimics jumps slightly delayed & hops staggered during cheers
+        if (!companion.isGrounded) {
+          companion.vz -= GRAVITY * dt;
+          companion.z += companion.vz * dt;
+          if (companion.z <= 0) {
+            companion.z = 0;
+            if (companion.vz < -120) companion.squashY = 0.82;
+            companion.vz = 0;
+            companion.isGrounded = true;
+          }
+        } else if (companion.cheerTimer > 0.15 && companion.cheerTimer < CHEER_DURATION - 0.1) {
+          companion.vz = 340;
+          companion.isGrounded = false;
+          companion.squashY = 1.15;
+          spawnDust(companion.x, companion.y + 16, 2);
+        } else if (!state.isGrounded && state.z > 24 && Math.random() < 0.08) {
+          companion.vz = JUMP_VELOCITY * 0.88;
+          companion.isGrounded = false;
+          companion.squashY = 1.15;
+        }
+        companion.squashY += (1 - companion.squashY) * (1 - Math.exp(-14 * dt));
+
+        // Continuous floating hearts while cheering (fewer, all red)
+        if (state.cheerTimer > 0 || companion.cheerTimer > 0) {
+          heartSpawnTimer -= dt;
+          if (heartSpawnTimer <= 0) {
+            heartSpawnTimer = 0.45;
+            spawnHearts(
+              (state.x + companion.x) / 2 + (Math.random() - 0.5) * 36,
+              Math.min(state.y, companion.y) - 48,
+              1
+            );
+          }
+        }
+
+        // Auto-close hint/box dialog if far from everything
+        if (callbacks.isDialogOpen && callbacks.isDialogOpen()) {
+          const target = findClosestInteractTarget();
+          const nearAnything = target && target.dist <= 180;
+          if (!nearAnything && cdist > 180 && !document.querySelector(".inventory-container .button-icon.active")) {
+            callbacks.onCloseDialogIfOpen();
+          }
+        }
+
+        for (let i = hearts.length - 1; i >= 0; i--) {
+          const h = hearts[i];
+          h.life += dt;
+          if (h.life >= h.maxLife) {
+            hearts.splice(i, 1);
+            continue;
+          }
+          h.y -= h.vy * dt;
+        }
+
+        // Companion idle / running commentary
+        if (companion.sayTimer > 0) companion.sayTimer = Math.max(0, companion.sayTimer - dt);
+        if (companion.talkCooldown > 0) companion.talkCooldown = Math.max(0, companion.talkCooldown - dt);
+
+        if (state.cheerTimer > 0 || companion.cheerTimer > 0) {
+          state.idleTime = 0;
+        } else if (!isMoving) {
+          state.idleTime += dt;
+          state.runTalkTimer = 0;
+          if (state.idleTime > 5 && companion.talkCooldown <= 0) {
+            companionSay(pick(COMPANION_LINES.idle), 3.0);
+            state.idleTime = 0;
+          }
+        } else {
+          state.idleTime = 0;
+          if (isRunning) {
+            state.runTalkTimer += dt;
+            if (state.runTalkTimer > 1.8 && companion.talkCooldown <= 0) {
+              companionSay(pick(COMPANION_LINES.running), 2.5);
+              state.runTalkTimer = 0;
+            }
+          }
+        }
+
+        for (let i = dustPuffs.length - 1; i >= 0; i--) {
+          const p = dustPuffs[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            dustPuffs.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+
+        const camSmooth = 1 - Math.exp(-8 * dt);
+        state.camX += (state.x - state.camX) * camSmooth;
+        state.camY += (state.y - state.camY) * camSmooth;
+      }
+    }
+
+    // Plain blush ground matching the homescreen
+    ctx.fillStyle = "#F6D1D8";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(activeZoom(), activeZoom());
+    ctx.translate(-activeCamX(), -activeCamY());
+
+    // Flat blush walls
+    for (const w of runtime.walls) {
+      ctx.fillStyle = "#D99AA8";
+      ctx.fillRect(w.x, w.y + 8, w.w, w.h);
+      ctx.fillStyle = "#E8B7C2";
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Red ribbon barriers
+    for (const r of runtime.ribbons) {
+      if (r.cut) continue;
+      ctx.fillStyle = "#A81130";
+      ctx.fillRect(r.x, r.y + 6, r.w, r.h);
+      ctx.fillStyle = "#D1193E";
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      drawRedRibbon(r.x + r.w / 2, r.y + r.h / 2, 0.85, 0);
+    }
+
+    // Cracked stone blocks
+    for (const b of runtime.blocks) {
+      if (b.broken) continue;
+      ctx.fillStyle = "#BA919B";
+      ctx.fillRect(b.x, b.y + 6, b.w, b.h);
+      ctx.fillStyle = "#D6B6BE";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = "#8C656E";
+      ctx.beginPath();
+      ctx.moveTo(b.x + b.w * 0.25, b.y + b.h * 0.25);
+      ctx.lineTo(b.x + b.w * 0.56, b.y + b.h * 0.52);
+      ctx.lineTo(b.x + b.w * 0.72, b.y + b.h * 0.34);
+      ctx.lineTo(b.x + b.w * 0.58, b.y + b.h * 0.58);
+      ctx.lineTo(b.x + b.w * 0.42, b.y + b.h * 0.8);
+      ctx.lineTo(b.x + b.w * 0.5, b.y + b.h * 0.56);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Subtle dust & tool burst puffs
+    for (const p of dustPuffs) {
+      const t = p.life / p.maxLife;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - t) * (p.color ? 0.9 : 0.65));
+      ctx.fillStyle = p.color || "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.65 + t * 0.65), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Depth-sort boxes, notes, crates, player, and companion by Y
+    const drawList = [];
+    for (const b of runtime.boxes) drawList.push({ y: b.y, type: "box", obj: b });
+    for (const n of runtime.notes) drawList.push({ y: n.y, type: "note", obj: n });
+    for (const c of runtime.crates) drawList.push({ y: c.y + c.h / 2, type: "crate", obj: c });
+    drawList.push({ y: state.y, type: "player" });
+    drawList.push({ y: companion.y, type: "companion" });
+    drawList.sort((a, b) => a.y - b.y);
+
+    for (const entry of drawList) {
+      if (entry.type === "box") {
+        drawGiftBox(entry.obj);
+      } else if (entry.type === "note") {
+        drawNoteBox(entry.obj);
+      } else if (entry.type === "crate") {
+        const cr = entry.obj;
+        ctx.fillStyle = "rgba(122, 24, 46, 0.16)";
+        ctx.beginPath();
+        ctx.roundRect(cr.x + 2, cr.y + 8, cr.w, cr.h, 8);
+        ctx.fill();
+        ctx.fillStyle = "#FFC756";
+        ctx.beginPath();
+        ctx.roundRect(cr.x, cr.y, cr.w, cr.h, 8);
+        ctx.fill();
+        ctx.fillStyle = "#FFE19E";
+        ctx.beginPath();
+        ctx.roundRect(cr.x + 6, cr.y + 6, cr.w - 12, cr.h - 16, 4);
+        ctx.fill();
+      } else if (entry.type === "player") {
+        drawChibi(state, GIRL_PALETTE);
+      } else {
+        drawChibi(companion, BOY_PALETTE);
+      }
+    }
+
+    // Floating hearts from hidden F love interaction
+    for (const h of hearts) {
+      const progress = h.life / h.maxLife;
+      const swayX = Math.sin(h.swayPhase + h.life * h.swaySpeed) * h.swayAmp;
+      const scalePop = progress < 0.15 ? progress / 0.15 : 1;
+      const alpha = progress > 0.7 ? Math.max(0, 1 - (progress - 0.7) / 0.3) : 1;
+      const tilt = Math.sin(h.swayPhase + h.life * h.swaySpeed) * 0.18;
+      drawHeart(h.x + swayX, h.y, h.size * scalePop, h.color, alpha, tilt);
+    }
+
+    // Flashlight warm glowing beam projected in facing direction
+    if (!isEditing() && state.flashlightOn) {
+      const bx = state.x + Math.cos(state.facingAngle) * 78;
+      const by = state.y - 10 + Math.sin(state.facingAngle) * 62;
+      const beam = ctx.createRadialGradient(bx, by, 14, bx, by, 175);
+      beam.addColorStop(0, "rgba(255, 244, 196, 0.55)");
+      beam.addColorStop(0.55, "rgba(255, 228, 150, 0.22)");
+      beam.addColorStop(1, "rgba(255, 228, 150, 0)");
+      ctx.save();
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.arc(bx, by, 175, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Single closest [E] prompt (never shows F!)
+    if (!isEditing()) {
+      const dialogOpen = callbacks.isDialogOpen ? callbacks.isDialogOpen() : false;
+      if (!dialogOpen && state.cheerTimer <= 0 && companion.cheerTimer <= 0) {
+        const nearRibbon = findNearestRibbon();
+        const nearBlock = findNearestBlock();
+        const target = findClosestInteractTarget();
+        if (nearRibbon) {
+          drawPromptE(nearRibbon.x + nearRibbon.w / 2, nearRibbon.y - 18);
+        } else if (nearBlock) {
+          drawPromptE(nearBlock.x + nearBlock.w / 2, nearBlock.y - 18);
+        } else if (target) {
+          if (target.type === "box") {
+            drawPromptE(target.obj.x, target.obj.y - 50);
+          } else if (target.type === "note") {
+            drawPromptE(target.obj.x, target.obj.y - 38);
+          } else if (target.type === "companion" && companion.sayTimer <= 0) {
+            drawPromptE(companion.x, companion.y - 70 - companion.z * 0.65);
+          }
+        }
+      }
+    }
+
+    // Companion floating speech bubble
+    if (!isEditing() && companion.sayTimer > 0 && companion.sayText) {
+      drawSpeechBubble(companion, companion.sayText);
+    }
+
+    // Developer grid/selection/preview overlays only in edit mode
+    if (isEditing()) {
+      drawEditorOverlay();
+    }
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(frame);
+
+  return {
+    isPaused: () => paused,
+    setPaused: (value) => {
+      paused = Boolean(value);
+      if (paused) keys.clear();
+    },
+    setEditorOpen,
+    syncToolState: (tool, lightOn) => {
+      state.activeTool = tool;
+      state.flashlightOn = Boolean(lightOn);
+    },
+    reset: () => {
+      resetRuntimePlayState(true);
+    },
+  };
+}
