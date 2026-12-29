@@ -76,6 +76,7 @@ const DEFAULT_LEVEL = {
   ribbons: [],
   blocks: [],
   doors: [],
+  cliffs: [],
 };
 
 function sanitizeLevelData(raw) {
@@ -135,6 +136,14 @@ function sanitizeLevelData(raw) {
       y: num(d.y, 0),
       w: posNum(d.w, 40),
       h: posNum(d.h, 20),
+    })),
+    cliffs: arr(raw && raw.cliffs).map((c, i) => ({
+      id: typeof c.id === "string" && c.id ? c.id : `cliff_${i}_${Date.now()}`,
+      x: num(c.x, 0),
+      y: num(c.y, 0),
+      w: posNum(c.w, 60),
+      h: posNum(c.h, 60),
+      level: Math.max(1, Math.floor(num(c.level, 1))),
     })),
   };
 }
@@ -592,6 +601,7 @@ function initGame(canvas, callbacks) {
   const CHEER_DURATION = 2.2;
   const GRID_SIZE = 20;
   const MAX_UNDO = 30;
+  const CLIFF_HEIGHT = 76;
 
   // Multi-scene store persisted in localStorage
   function loadSceneStore() {
@@ -819,6 +829,7 @@ function initGame(canvas, callbacks) {
     const ribbons = data.ribbons.map((r) => ({ ...r, cut: false }));
     const blocks = data.blocks.map((b) => ({ ...b, broken: false }));
     const doors = (data.doors || []).map((d) => ({ ...d, openAmt: 0 }));
+    const cliffs = (data.cliffs || []).map((c) => ({ ...c }));
     return {
       spawn: { x: data.spawn.x, y: data.spawn.y },
       boxes: data.boxes.map((b) => ({ ...b, opened: false, pop: 0 })),
@@ -828,6 +839,7 @@ function initGame(canvas, callbacks) {
       ribbons,
       blocks,
       doors,
+      cliffs,
       rooms: detectRooms(walls, blocks, doors),
       wallHeight: 28,
     };
@@ -845,7 +857,8 @@ function initGame(canvas, callbacks) {
       levelData.crates.length +
       levelData.ribbons.length +
       levelData.blocks.length +
-      levelData.doors.length
+      levelData.doors.length +
+      levelData.cliffs.length
     );
   }
 
@@ -917,7 +930,56 @@ function initGame(canvas, callbacks) {
   let editorZoom = 1;
   let selectedRef = null; // { kind, id }
   let selectedRefs = []; // multi-select array of { kind, id }
-  let dragAction = null; // pan | move | draw | marquee
+  let dragAction = null; // pan | move | draw | marquee | resize
+  let hoverHandleCursor = null;
+
+  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff"]);
+
+  function getSelectionResizeBox() {
+    if (selectedRefs.length === 0) return null;
+    const resizable = selectedRefs.filter((r) => RESIZABLE_KINDS.has(r.kind));
+    if (resizable.length === 0) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const ref of resizable) {
+      const obj = getRefObject(ref);
+      if (!obj) continue;
+      if (obj.x < minX) minX = obj.x;
+      if (obj.y < minY) minY = obj.y;
+      if (obj.x + obj.w > maxX) maxX = obj.x + obj.w;
+      if (obj.y + obj.h > maxY) maxY = obj.y + obj.h;
+    }
+    if (minX === Infinity) return null;
+    const pad = selectedRefs.length > 1 ? 8 : 3;
+    return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2, rawMinX: minX, rawMinY: minY, rawW: maxX - minX, rawH: maxY - minY };
+  }
+
+  function getResizeHandles(box) {
+    if (!box) return [];
+    const mx = box.x + box.w / 2;
+    const my = box.y + box.h / 2;
+    return [
+      { id: "nw", x: box.x, y: box.y, cursor: "nwse-resize" },
+      { id: "n", x: mx, y: box.y, cursor: "ns-resize" },
+      { id: "ne", x: box.x + box.w, y: box.y, cursor: "nesw-resize" },
+      { id: "e", x: box.x + box.w, y: my, cursor: "ew-resize" },
+      { id: "se", x: box.x + box.w, y: box.y + box.h, cursor: "nwse-resize" },
+      { id: "s", x: mx, y: box.y + box.h, cursor: "ns-resize" },
+      { id: "sw", x: box.x, y: box.y + box.h, cursor: "nesw-resize" },
+      { id: "w", x: box.x, y: my, cursor: "ew-resize" },
+    ];
+  }
+
+  function hitTestResizeHandle(wx, wy) {
+    const box = getSelectionResizeBox();
+    if (!box) return null;
+    const hitR = 9 / activeZoom();
+    for (const h of getResizeHandles(box)) {
+      if (Math.abs(wx - h.x) <= hitR && Math.abs(wy - h.y) <= hitR) {
+        return { handle: h, box };
+      }
+    }
+    return null;
+  }
   let cursorWorldX = 0;
   let cursorWorldY = 0;
   let cursorSnappedX = 0;
@@ -1193,6 +1255,7 @@ function initGame(canvas, callbacks) {
     if (kind === "ribbon") return levelData.ribbons;
     if (kind === "block") return levelData.blocks;
     if (kind === "door") return levelData.doors;
+    if (kind === "cliff") return levelData.cliffs;
     return null;
   }
 
@@ -1228,6 +1291,7 @@ function initGame(canvas, callbacks) {
     for (const b of levelData.blocks) check("block", b.id, b);
     for (const r of levelData.ribbons) check("ribbon", r.id, r);
     for (const d of levelData.doors) check("door", d.id, d);
+    for (const cl of levelData.cliffs) check("cliff", cl.id, cl);
     for (const c of levelData.crates) check("crate", c.id, c);
     for (const bx of levelData.boxes) check("box", bx.id, bx);
     for (const n of levelData.notes) check("note", n.id, n);
@@ -1280,6 +1344,13 @@ function initGame(canvas, callbacks) {
       const w = levelData.walls[i];
       if (wx >= w.x && wx <= w.x + w.w && wy >= w.y && wy <= w.y + w.h) {
         return { kind: "wall", id: w.id, obj: w };
+      }
+    }
+    // Check elevated cliffs
+    for (let i = levelData.cliffs.length - 1; i >= 0; i--) {
+      const cl = levelData.cliffs[i];
+      if (wx >= cl.x && wx <= cl.x + cl.w && wy >= cl.y && wy <= cl.y + cl.h) {
+        return { kind: "cliff", id: cl.id, obj: cl };
       }
     }
     // Spawn marker
@@ -1468,6 +1539,7 @@ function initGame(canvas, callbacks) {
         if (y + h > maxY) maxY = y + h;
       };
       for (const w of scData.walls) expand(w.x, w.y, w.w, w.h);
+      for (const cl of scData.cliffs || []) expand(cl.x, cl.y, cl.w, cl.h);
       for (const b of scData.blocks) expand(b.x, b.y, b.w, b.h);
       for (const r of scData.ribbons) expand(r.x, r.y, r.w, r.h);
       for (const d of scData.doors || []) expand(d.x, d.y, d.w, d.h);
@@ -1484,6 +1556,10 @@ function initGame(canvas, callbacks) {
       const tx = (x) => (x - cx) * scale + tw / 2;
       const ty = (y) => (y - cy) * scale + th / 2;
 
+      tctx.fillStyle = "#A38B91";
+      for (const cl of scData.cliffs || []) {
+        tctx.fillRect(tx(cl.x), ty(cl.y), Math.max(2, cl.w * scale), Math.max(2, cl.h * scale));
+      }
       tctx.fillStyle = "#FAE8EC";
       for (const w of scData.walls) {
         tctx.fillRect(tx(w.x), ty(w.y), Math.max(2, w.w * scale), Math.max(2, w.h * scale));
@@ -1809,7 +1885,16 @@ function initGame(canvas, callbacks) {
         const push = r - dist;
         return { x: cx + (dx / dist) * push, y: cy + (dy / dist) * push, hit: true };
       }
-      return { x: cx, y: cy - r, hit: true };
+      // Circle center is inside the rect: push out along the nearest face (never tunnel!)
+      const dLeft = Math.abs(cx - rect.x);
+      const dRight = Math.abs(rect.x + rect.w - cx);
+      const dTop = Math.abs(cy - rect.y);
+      const dBottom = Math.abs(rect.y + rect.h - cy);
+      const minD = Math.min(dLeft, dRight, dTop, dBottom);
+      if (minD === dLeft) return { x: rect.x - r, y: cy, hit: true };
+      if (minD === dRight) return { x: rect.x + rect.w + r, y: cy, hit: true };
+      if (minD === dTop) return { x: cx, y: rect.y - r, hit: true };
+      return { x: cx, y: rect.y + rect.h + r, hit: true };
     }
     return { x: cx, y: cy, hit: false };
   }
@@ -2208,6 +2293,36 @@ function initGame(canvas, callbacks) {
     }
 
     if (editorTool === "select") {
+      // Check resize transform handles FIRST so corner/edge drags always resize cleanly!
+      const handleHit = hitTestResizeHandle(worldPt.x, worldPt.y);
+      if (handleHit) {
+        const items = selectedRefs
+          .filter((r) => RESIZABLE_KINDS.has(r.kind))
+          .map((ref) => {
+            const o = getRefObject(ref);
+            return o ? { ref: { kind: ref.kind, id: ref.id }, x: o.x, y: o.y, w: o.w, h: o.h } : null;
+          })
+          .filter(Boolean);
+        if (items.length > 0) {
+          dragAction = {
+            type: "resize",
+            handleId: handleHit.handle.id,
+            cursor: handleHit.handle.cursor,
+            origBox: {
+              x: handleHit.box.rawMinX,
+              y: handleHit.box.rawMinY,
+              w: Math.max(GRID_SIZE, handleHit.box.rawW),
+              h: Math.max(GRID_SIZE, handleHit.box.rawH),
+            },
+            items,
+            pushedUndo: false,
+            moved: false,
+          };
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+
       const hit = hitTestEditorObject(worldPt.x, worldPt.y);
       if (hit) {
         if (e.shiftKey) {
@@ -2252,7 +2367,7 @@ function initGame(canvas, callbacks) {
       return;
     }
 
-    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door") {
+    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "cliff") {
       dragAction = {
         type: "draw",
         tool: editorTool,
@@ -2340,7 +2455,70 @@ function initGame(canvas, callbacks) {
     cursorSnappedY = snapVal(worldPt.y, cursorFreeMode);
     updateEditorCoordsUI();
 
-    if (!dragAction) return;
+    if (!dragAction) {
+      if (editorTool === "select") {
+        const hHit = hitTestResizeHandle(worldPt.x, worldPt.y);
+        hoverHandleCursor = hHit ? hHit.handle.cursor : null;
+      } else {
+        hoverHandleCursor = null;
+      }
+      return;
+    }
+
+    if (dragAction.type === "resize") {
+      if (!dragAction.moved) {
+        dragAction.moved = true;
+        if (!dragAction.pushedUndo) {
+          pushUndo();
+          dragAction.pushedUndo = true;
+        }
+      }
+      const ob = dragAction.origBox;
+      let left = ob.x;
+      let top = ob.y;
+      let right = ob.x + ob.w;
+      let bottom = ob.y + ob.h;
+      const sxw = snapVal(worldPt.x, e.altKey);
+      const syw = snapVal(worldPt.y, e.altKey);
+      const h = dragAction.handleId;
+      const minSize = GRID_SIZE;
+
+      if (h.includes("w")) left = Math.min(right - minSize, sxw);
+      if (h.includes("e")) right = Math.max(left + minSize, sxw);
+      if (h.includes("n")) top = Math.min(bottom - minSize, syw);
+      if (h.includes("s")) bottom = Math.max(top + minSize, syw);
+
+      const newW = Math.max(minSize, right - left);
+      const newH = Math.max(minSize, bottom - top);
+
+      if (dragAction.items.length === 1) {
+        const item = dragAction.items[0];
+        const obj = getRefObject(item.ref);
+        if (obj) {
+          obj.x = left;
+          obj.y = top;
+          obj.w = newW;
+          obj.h = newH;
+        }
+      } else {
+        const scaleX = newW / ob.w;
+        const scaleY = newH / ob.h;
+        for (const item of dragAction.items) {
+          const obj = getRefObject(item.ref);
+          if (!obj) continue;
+          const nx = left + (item.x - ob.x) * scaleX;
+          const ny = top + (item.y - ob.y) * scaleY;
+          const nw = Math.max(minSize, item.w * scaleX);
+          const nh = Math.max(minSize, item.h * scaleY);
+          obj.x = snapVal(nx, e.altKey);
+          obj.y = snapVal(ny, e.altKey);
+          obj.w = Math.max(minSize, snapVal(nw, e.altKey));
+          obj.h = Math.max(minSize, snapVal(nh, e.altKey));
+        }
+      }
+      runtime = buildRuntime(levelData);
+      return;
+    }
 
     if (dragAction.type === "pan") {
       const dx = sx - dragAction.startSX;
@@ -2414,7 +2592,7 @@ function initGame(canvas, callbacks) {
       return;
     }
 
-    if (action.type === "move" && action.moved) {
+    if ((action.type === "move" || action.type === "resize") && action.moved) {
       commitLevelChange();
       return;
     }
@@ -2990,6 +3168,20 @@ function initGame(canvas, callbacks) {
         ctx.fillRect(gMinX - 8, gMinY - 8, gMaxX - gMinX + 16, gMaxY - gMinY + 16);
         ctx.strokeRect(gMinX - 8, gMinY - 8, gMaxX - gMinX + 16, gMaxY - gMinY + 16);
       }
+
+      // 8 flat brand-matched transform resize handles for any resizable selection
+      const rBox = getSelectionResizeBox();
+      if (rBox && editorTool === "select") {
+        const hs = 9 / z;
+        ctx.setLineDash([]);
+        ctx.lineWidth = 2.2 / z;
+        ctx.strokeStyle = "#D1193E";
+        ctx.fillStyle = "#FFFFFF";
+        for (const h of getResizeHandles(rBox)) {
+          ctx.fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+          ctx.strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+        }
+      }
       ctx.restore();
     }
 
@@ -3077,9 +3269,13 @@ function initGame(canvas, callbacks) {
         }
         canvas.style.cursor = dragAction && dragAction.type === "pan"
           ? "grabbing"
-          : editorTool === "select"
-            ? "default"
-            : "crosshair";
+          : dragAction && dragAction.type === "resize"
+            ? dragAction.cursor
+            : hoverHandleCursor
+              ? hoverHandleCursor
+              : editorTool === "select"
+                ? "default"
+                : "crosshair";
       } else {
         promptPhase += dt;
         if (state.swingTimer > 0) state.swingTimer = Math.max(0, state.swingTimer - dt);
@@ -3117,9 +3313,6 @@ function initGame(canvas, callbacks) {
         state.vx += (ix * targetSpeed - state.vx) * accel;
         state.vy += (iy * targetSpeed - state.vy) * accel;
 
-        state.x += state.vx * dt;
-        state.y += state.vy * dt;
-
         // Smoothly auto-open doors when player or companion approaches
         for (const d of runtime.doors) {
           const cx = d.x + d.w / 2;
@@ -3132,54 +3325,72 @@ function initGame(canvas, callbacks) {
         }
 
         // Solid obstacle list for crate pushing and player collisions
+        // Cliffs use their real ground footprint (cl.y..cl.y+cl.h) so characters can walk
+        // behind the raised top edge of south cliffs (occluded by the foreground cliff pass!),
+        // while sub-stepped movement prevents ever tunneling through cliff sides when sprinting.
         const solidObstacles = [
           ...runtime.walls,
+          ...runtime.cliffs,
           ...runtime.ribbons.filter((r) => !r.cut),
           ...runtime.blocks.filter((b) => !b.broken),
           ...runtime.doors.filter((d) => d.openAmt < 0.45),
         ];
 
-        // Non-inverted capped pushable crates
-        for (const crate of runtime.crates) {
-          const res = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, crate);
-          if (res.hit) {
-            const pushX = state.x - res.x;
-            const pushY = state.y - res.y;
-            const pushLen = Math.hypot(pushX, pushY);
-            const maxStep = 140 * dt;
-            const scale = pushLen > maxStep && pushLen > 0 ? maxStep / pushLen : 1;
-            const moveX = pushX * scale;
-            const moveY = pushY * scale;
+        // Sub-stepped movement prevents tunneling through thin walls/cliffs when sprinting!
+        const totalDX = state.vx * dt;
+        const totalDY = state.vy * dt;
+        const moveDist = Math.hypot(totalDX, totalDY);
+        const subSteps = Math.max(1, Math.ceil(moveDist / 6));
+        const stepDX = totalDX / subSteps;
+        const stepDY = totalDY / subSteps;
+        const stepDT = dt / subSteps;
 
-            const overlapsSolid = (tx, ty) => {
-              for (const w of solidObstacles) {
-                if (tx < w.x + w.w && tx + crate.w > w.x && ty < w.y + w.h && ty + crate.h > w.y) {
-                  return true;
+        for (let step = 0; step < subSteps; step++) {
+          state.x += stepDX;
+          state.y += stepDY;
+
+          // Non-inverted capped pushable crates
+          for (const crate of runtime.crates) {
+            const res = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, crate);
+            if (res.hit) {
+              const pushX = state.x - res.x;
+              const pushY = state.y - res.y;
+              const pushLen = Math.hypot(pushX, pushY);
+              const maxStep = 140 * stepDT;
+              const scale = pushLen > maxStep && pushLen > 0 ? maxStep / pushLen : 1;
+              const moveX = pushX * scale;
+              const moveY = pushY * scale;
+
+              const overlapsSolid = (tx, ty) => {
+                for (const w of solidObstacles) {
+                  if (tx < w.x + w.w && tx + crate.w > w.x && ty < w.y + w.h && ty + crate.h > w.y) {
+                    return true;
+                  }
                 }
-              }
-              for (const other of runtime.crates) {
-                if (other === crate) continue;
-                if (tx < other.x + other.w && tx + crate.w > other.x && ty < other.y + other.h && ty + crate.h > other.y) {
-                  return true;
+                for (const other of runtime.crates) {
+                  if (other === crate) continue;
+                  if (tx < other.x + other.w && tx + crate.w > other.x && ty < other.y + other.h && ty + crate.h > other.y) {
+                    return true;
+                  }
                 }
-              }
-              return false;
-            };
+                return false;
+              };
 
-            if (!overlapsSolid(crate.x + moveX, crate.y)) crate.x += moveX;
-            if (!overlapsSolid(crate.x, crate.y + moveY)) crate.y += moveY;
+              if (!overlapsSolid(crate.x + moveX, crate.y)) crate.x += moveX;
+              if (!overlapsSolid(crate.x, crate.y + moveY)) crate.y += moveY;
 
-            const finalRes = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, crate);
-            state.x = finalRes.x;
-            state.y = finalRes.y;
+              const finalRes = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, crate);
+              state.x = finalRes.x;
+              state.y = finalRes.y;
+            }
           }
-        }
 
-        // Solid collisions with walls, uncut ribbons, and unbroken blocks
-        for (const rect of solidObstacles) {
-          const res = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, rect);
-          state.x = res.x;
-          state.y = res.y;
+          // Solid collisions with walls, elevated cliffs, uncut ribbons, and unbroken blocks
+          for (const rect of solidObstacles) {
+            const res = resolveCircleRect(state.x, state.y, PLAYER_RADIUS, rect);
+            state.x = res.x;
+            state.y = res.y;
+          }
         }
 
         // Soft radial collision with gift boxes and notes
@@ -3268,7 +3479,7 @@ function initGame(canvas, callbacks) {
           companion.walkCycle += 2.2 * dt;
         }
 
-        // Companion collides with walls, ribbons, blocks, and crates just like the player
+        // Companion collides with walls, cliffs, ribbons, blocks, and crates just like the player
         for (const rect of [...solidObstacles, ...runtime.crates]) {
           const res = resolveCircleRect(companion.x, companion.y, PLAYER_RADIUS, rect);
           companion.x = res.x;
@@ -3402,7 +3613,7 @@ function initGame(canvas, callbacks) {
       }
     }
 
-    // Plain blush ground matching the homescreen
+    // Plain infinite blush ground matching the homescreen
     ctx.fillStyle = "#F6D1D8";
     ctx.fillRect(0, 0, width, height);
 
@@ -3411,7 +3622,7 @@ function initGame(canvas, callbacks) {
     ctx.scale(activeZoom(), activeZoom());
     ctx.translate(-activeCamX(), -activeCamY());
 
-    // Simple, brand-matched 2.5D walls & darker cement breakable blocks (PER-ROOM wall height!)
+    // Brand-matched 2.5D wall, cement block, and elevated cliff colors
     const BASE_WALL_HEIGHT = 28;
     const TALL_WALL_HEIGHT = 64;
     const WALL_TOP_COLOR = "#FAE8EC";
@@ -3420,6 +3631,133 @@ function initGame(canvas, callbacks) {
     const BLOCK_FRONT_COLOR = "#A38B91";
     const CEMENT_SPECK_LIGHT = "rgba(250, 232, 236, 0.35)";
     const CEMENT_SPECK_DARK = "rgba(102, 74, 82, 0.25)";
+
+    // Elevated ground / cliff plateaus (single connected layer, thick INNER perimeter border!)
+    const drawCliffsPass = (targetActor = null) => {
+      if (runtime.cliffs.length === 0) return;
+      const topElev = CLIFF_HEIGHT;
+
+      const actorOverlapsInFront = (cl, actor) =>
+        cl.y + cl.h > actor.y + 22 &&
+        cl.y - topElev < actor.y + 24 &&
+        cl.x < actor.x + 36 &&
+        cl.x + cl.w > actor.x - 36;
+
+      // In foreground pass, clip strictly to cliff rects that actually sit IN FRONT of this specific actor
+      // (prevents cross-character clipping and prevents north cliff faces popping over heads!)
+      let frontCliffs = null;
+      if (targetActor) {
+        if (isEditing()) return;
+        frontCliffs = runtime.cliffs.filter((cl) => actorOverlapsInFront(cl, targetActor));
+        if (frontCliffs.length === 0) return;
+        ctx.save();
+        ctx.beginPath();
+        for (const cl of frontCliffs) {
+          ctx.rect(cl.x, cl.y - topElev, cl.w, cl.h + topElev);
+        }
+        ctx.clip("nonzero");
+      }
+
+      if (!targetActor) {
+        // Soft cast shadow at the base of the cliff (single unified pass)
+        ctx.fillStyle = "rgba(122, 24, 46, 0.14)";
+        ctx.beginPath();
+        for (const cl of runtime.cliffs) {
+          ctx.rect(cl.x, cl.y + cl.h - 2, cl.w, 12);
+        }
+        ctx.fill("nonzero");
+      }
+
+      // Lower lighter-concrete cliff face
+      ctx.fillStyle = BLOCK_FRONT_COLOR;
+      ctx.beginPath();
+      for (const cl of runtime.cliffs) {
+        ctx.rect(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT);
+      }
+      ctx.fill("nonzero");
+
+      // Mid concrete-toned cliff band
+      ctx.fillStyle = "#B8A0A6";
+      ctx.beginPath();
+      for (const cl of runtime.cliffs) {
+        ctx.rect(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT * 0.55);
+      }
+      ctx.fill("nonzero");
+
+      // Uniform world-space rock strata speckles (never stretches or thins out on any cliff width!)
+      const spacingX = 34;
+      const rows = 2;
+      const speckleList = frontCliffs || runtime.cliffs;
+      for (const cl of speckleList) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT);
+        ctx.clip();
+
+        const xStart = Math.floor(cl.x / spacingX) * spacingX;
+        const xEnd = cl.x + cl.w + spacingX;
+        for (let rIdx = 0; rIdx < rows; rIdx++) {
+          for (let wx = xStart; wx <= xEnd; wx += spacingX) {
+            const col = Math.round(wx / spacingX);
+            const s1 = Math.sin(col * 12.9898 + rIdx * 78.233 + Math.round(cl.y + cl.h) * 0.19) * 43758.5453;
+            const frac = s1 - Math.floor(s1);
+            const s2 = Math.sin(col * 39.346 + rIdx * 11.135) * 24634.6345;
+            const xJitter = (s2 - Math.floor(s2) - 0.5) * 10;
+            const px = wx + xJitter + (rIdx % 2 === 1 ? spacingX * 0.5 : 0);
+            const bandTop = cl.y + cl.h - topElev + 12 + rIdx * (CLIFF_HEIGHT * 0.4);
+            const py = bandTop + frac * (CLIFF_HEIGHT * 0.24);
+            ctx.fillStyle = (col + rIdx) % 2 === 0 ? "rgba(250, 232, 236, 0.28)" : "rgba(102, 74, 82, 0.18)";
+            ctx.beginPath();
+            ctx.roundRect(px - 9, py, 18, 9, 4);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Seamless merged flat elevated ground top surface (matches background ground color)
+      ctx.fillStyle = "#F6D1D8";
+      ctx.beginPath();
+      for (const cl of runtime.cliffs) {
+        ctx.rect(cl.x, cl.y - topElev, cl.w, cl.h);
+      }
+      ctx.fill("nonzero");
+
+      // Thick INNER-only perimeter border matching the cliff side (zero internal lines, no outward bloat!)
+      const cell = GRID_SIZE;
+      const borderW = 8;
+      const covered = new Set();
+      for (const cl of runtime.cliffs) {
+        const c0 = Math.floor(cl.x / cell);
+        const r0 = Math.floor(cl.y / cell);
+        const c1 = Math.ceil((cl.x + cl.w) / cell);
+        const r1 = Math.ceil((cl.y + cl.h) / cell);
+        for (let r = r0; r < r1; r++) {
+          for (let c = c0; c < c1; c++) {
+            covered.add(`${c},${r}`);
+          }
+        }
+      }
+      ctx.fillStyle = BLOCK_TOP_COLOR;
+      ctx.beginPath();
+      for (const key of covered) {
+        const sep = key.indexOf(",");
+        const c = Number(key.slice(0, sep));
+        const r = Number(key.slice(sep + 1));
+        const wx = c * cell;
+        const wy = r * cell - topElev;
+        if (!covered.has(`${c},${r - 1}`)) ctx.rect(wx, wy, cell, borderW);
+        if (!covered.has(`${c},${r + 1}`)) ctx.rect(wx, wy + cell - borderW, cell, borderW);
+        if (!covered.has(`${c - 1},${r}`)) ctx.rect(wx, wy, borderW, cell);
+        if (!covered.has(`${c + 1},${r}`)) ctx.rect(wx + cell - borderW, wy, borderW, cell);
+      }
+      ctx.fill("nonzero");
+
+      if (targetActor) ctx.restore();
+    };
+
+    // Base cliff pass (behind entities so north cliffs behind characters stay perfect)
+    drawCliffsPass(null);
 
     // Compute each wall/block's own height from the closed room(s) it borders
     const getWallHeight = (rect) => {
@@ -3869,8 +4207,10 @@ function initGame(canvas, callbacks) {
         ctx.globalAlpha = 1;
       } else if (entry.type === "player") {
         drawChibi(state, GIRL_PALETTE);
+        drawCliffsPass(state);
       } else {
         drawChibi(companion, BOY_PALETTE);
+        drawCliffsPass(companion);
       }
     }
 
