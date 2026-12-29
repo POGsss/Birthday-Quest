@@ -74,6 +74,7 @@ const DEFAULT_LEVEL = {
   crates: [],
   ribbons: [],
   blocks: [],
+  doors: [],
 };
 
 function sanitizeLevelData(raw) {
@@ -126,6 +127,13 @@ function sanitizeLevelData(raw) {
       y: num(b.y, 0),
       w: posNum(b.w, 40),
       h: posNum(b.h, 40),
+    })),
+    doors: arr(raw && raw.doors).map((d, i) => ({
+      id: typeof d.id === "string" && d.id ? d.id : `door_${i}_${Date.now()}`,
+      x: num(d.x, 0),
+      y: num(d.y, 0),
+      w: posNum(d.w, 40),
+      h: posNum(d.h, 20),
     })),
   };
 }
@@ -205,6 +213,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const editorPalette = document.getElementById("editorPalette");
   const editorTestBtn = document.getElementById("editorTestBtn");
   const editorUndoBtn = document.getElementById("editorUndoBtn");
+  const editorDeleteBtn = document.getElementById("editorDeleteBtn");
   const editorCopyBtn = document.getElementById("editorCopyBtn");
   const editorResetBtn = document.getElementById("editorResetBtn");
   const editorToolButtons = [
@@ -341,7 +350,8 @@ document.addEventListener("DOMContentLoaded", () => {
       button.classList.add("active");
       activeButton = button;
       activeTool = itemKey;
-      if (itemKey === "flashlight") flashlightOn = true;
+      // Turn off previous tool effects whenever active item changes
+      flashlightOn = itemKey === "flashlight";
       if (gameController && gameController.syncToolState) {
         gameController.syncToolState(activeTool, flashlightOn);
       }
@@ -395,8 +405,10 @@ document.addEventListener("DOMContentLoaded", () => {
           panel: editorPanel,
           palette: editorPalette,
           inventory: inventoryContainer,
+          pauseBtn: pauseButton,
           testBtn: editorTestBtn,
           undoBtn: editorUndoBtn,
+          deleteBtn: editorDeleteBtn,
           copyBtn: editorCopyBtn,
           resetBtn: editorResetBtn,
           toolButtons: editorToolButtons,
@@ -421,7 +433,8 @@ document.addEventListener("DOMContentLoaded", () => {
           activeButton = buttonItem[itemId];
           activeButton.classList.add("active");
           activeTool = itemId;
-          if (itemId === "flashlight") flashlightOn = true;
+          // Turn off previous tool effects whenever picking up a different item
+          flashlightOn = itemId === "flashlight";
           if (gameController && gameController.syncToolState) {
             gameController.syncToolState(activeTool, flashlightOn);
           }
@@ -495,6 +508,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     title.classList.remove("show");
     pauseButton.classList.remove("show");
+    editorResetBtn.classList.remove("show");
     buttonIcons.forEach((btn) => btn.classList.remove("show", "active"));
     gameContainer.classList.remove("show");
     menuWrapper.style.display = "grid";
@@ -542,15 +556,197 @@ function initGame(canvas, callbacks) {
   let runtime = buildRuntime(levelData);
   const undoStack = [];
 
+  function detectRooms(walls, blocks, doors) {
+    const solids = [
+      ...walls,
+      ...blocks.filter((b) => !b.broken),
+      ...doors,
+    ];
+    if (solids.length < 2) return [];
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const s of solids) {
+      if (s.x < minX) minX = s.x;
+      if (s.y < minY) minY = s.y;
+      if (s.x + s.w > maxX) maxX = s.x + s.w;
+      if (s.y + s.h > maxY) maxY = s.y + s.h;
+    }
+
+    const cell = GRID_SIZE;
+    const gx0 = Math.floor(minX / cell) - 1;
+    const gy0 = Math.floor(minY / cell) - 1;
+    const cols = Math.ceil(maxX / cell) - gx0 + 2;
+    const rows = Math.ceil(maxY / cell) - gy0 + 2;
+    if (cols <= 2 || rows <= 2 || cols * rows > 16000) return [];
+
+    const blocked = new Uint8Array(cols * rows);
+    for (const s of solids) {
+      const c0 = Math.max(0, Math.floor(s.x / cell) - gx0);
+      const r0 = Math.max(0, Math.floor(s.y / cell) - gy0);
+      const c1 = Math.min(cols - 1, Math.ceil((s.x + s.w) / cell) - 1 - gx0);
+      const r1 = Math.min(rows - 1, Math.ceil((s.y + s.h) / cell) - 1 - gy0);
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          blocked[r * cols + c] = 1;
+        }
+      }
+    }
+
+    // Flood-fill outside air from the padded border
+    const outside = new Uint8Array(cols * rows);
+    const queue = [];
+    const pushIfAir = (c, r) => {
+      if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+      const idx = r * cols + c;
+      if (blocked[idx] || outside[idx]) return;
+      outside[idx] = 1;
+      queue.push(idx);
+    };
+    for (let c = 0; c < cols; c++) {
+      pushIfAir(c, 0);
+      pushIfAir(c, rows - 1);
+    }
+    for (let r = 0; r < rows; r++) {
+      pushIfAir(0, r);
+      pushIfAir(cols - 1, r);
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const idx = queue[head];
+      const c = idx % cols;
+      const r = (idx - c) / cols;
+      pushIfAir(c + 1, r);
+      pushIfAir(c - 1, r);
+      pushIfAir(c, r + 1);
+      pushIfAir(c, r - 1);
+    }
+
+    // Group enclosed interior cells into distinct house/room components
+    const visited = new Uint8Array(cols * rows);
+    const rooms = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const start = r * cols + c;
+        if (blocked[start] || outside[start] || visited[start]) continue;
+
+        const comp = [];
+        const q = [start];
+        visited[start] = 1;
+        let rMinX = Infinity, rMinY = Infinity, rMaxX = -Infinity, rMaxY = -Infinity;
+
+        for (let h = 0; h < q.length; h++) {
+          const idx = q[h];
+          const cc = idx % cols;
+          const rr = (idx - cc) / cols;
+          const wx = (gx0 + cc) * cell;
+          const wy = (gy0 + rr) * cell;
+          comp.push({ x: wx, y: wy, w: cell, h: cell });
+          if (wx < rMinX) rMinX = wx;
+          if (wy < rMinY) rMinY = wy;
+          if (wx + cell > rMaxX) rMaxX = wx + cell;
+          if (wy + cell > rMaxY) rMaxY = wy + cell;
+
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          for (const [dc, dr] of dirs) {
+            const nc = cc + dc;
+            const nr = rr + dr;
+            if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+            const nIdx = nr * cols + nc;
+            if (!blocked[nIdx] && !outside[nIdx] && !visited[nIdx]) {
+              visited[nIdx] = 1;
+              q.push(nIdx);
+            }
+          }
+        }
+
+        // Ignore tiny 1-cell slivers; only roof real rooms (>= 4 cells)
+        if (comp.length >= 4) {
+          rooms.push({
+            minX: rMinX,
+            minY: rMinY,
+            maxX: rMaxX,
+            maxY: rMaxY,
+            cells: comp,
+            alpha: 1,
+          });
+        }
+      }
+    }
+
+    if (rooms.length <= 1) {
+      return rooms.map((rm) => ({
+        ...rm,
+        subRooms: [{ minX: rm.minX, minY: rm.minY, maxX: rm.maxX, maxY: rm.maxY }],
+      }));
+    }
+
+    // Merge adjacent / connected rooms (sharing a wall or separated by <= 2 grid cells)
+    // into a single unified building so multi-room houses share one roof and fade together.
+    const connectGap = cell * 2;
+    const roomsAreConnected = (a, b) =>
+      a.minX - connectGap <= b.maxX &&
+      b.minX - connectGap <= a.maxX &&
+      a.minY - connectGap <= b.maxY &&
+      b.minY - connectGap <= a.maxY;
+
+    const merged = [];
+    const seen = new Uint8Array(rooms.length);
+    for (let i = 0; i < rooms.length; i++) {
+      if (seen[i]) continue;
+      seen[i] = 1;
+      const group = [rooms[i]];
+      for (let h = 0; h < group.length; h++) {
+        const cur = group[h];
+        for (let j = 0; j < rooms.length; j++) {
+          if (seen[j]) continue;
+          if (roomsAreConnected(cur, rooms[j])) {
+            seen[j] = 1;
+            group.push(rooms[j]);
+          }
+        }
+      }
+
+      let bMinX = Infinity, bMinY = Infinity, bMaxX = -Infinity, bMaxY = -Infinity;
+      const allCells = [];
+      const subRooms = [];
+      for (const rm of group) {
+        if (rm.minX < bMinX) bMinX = rm.minX;
+        if (rm.minY < bMinY) bMinY = rm.minY;
+        if (rm.maxX > bMaxX) bMaxX = rm.maxX;
+        if (rm.maxY > bMaxY) bMaxY = rm.maxY;
+        subRooms.push({ minX: rm.minX, minY: rm.minY, maxX: rm.maxX, maxY: rm.maxY });
+        for (const c of rm.cells) allCells.push(c);
+      }
+
+      merged.push({
+        minX: bMinX,
+        minY: bMinY,
+        maxX: bMaxX,
+        maxY: bMaxY,
+        cells: allCells,
+        subRooms,
+        alpha: 1,
+      });
+    }
+
+    return merged;
+  }
+
   function buildRuntime(data) {
+    const walls = data.walls.map((w) => ({ ...w }));
+    const ribbons = data.ribbons.map((r) => ({ ...r, cut: false }));
+    const blocks = data.blocks.map((b) => ({ ...b, broken: false }));
+    const doors = (data.doors || []).map((d) => ({ ...d, openAmt: 0 }));
     return {
       spawn: { x: data.spawn.x, y: data.spawn.y },
       boxes: data.boxes.map((b) => ({ ...b, opened: false, pop: 0 })),
       notes: data.notes.map((n) => ({ ...n, opened: false, pop: 0 })),
-      walls: data.walls.map((w) => ({ ...w })),
+      walls,
       crates: data.crates.map((c) => ({ ...c })),
-      ribbons: data.ribbons.map((r) => ({ ...r, cut: false })),
-      blocks: data.blocks.map((b) => ({ ...b, broken: false })),
+      ribbons,
+      blocks,
+      doors,
+      rooms: detectRooms(walls, blocks, doors),
+      wallHeight: 28,
     };
   }
 
@@ -565,7 +761,8 @@ function initGame(canvas, callbacks) {
       levelData.walls.length +
       levelData.crates.length +
       levelData.ribbons.length +
-      levelData.blocks.length
+      levelData.blocks.length +
+      levelData.doors.length
     );
   }
 
@@ -623,6 +820,10 @@ function initGame(canvas, callbacks) {
   let hintIndex = 0;
   const keys = new Set();
   let paused = false;
+
+  // Offscreen canvas for reference-style flashlight darkness + cone cutout
+  const lightCanvas = document.createElement("canvas");
+  const lightCtx = lightCanvas.getContext("2d");
 
   // Developer-only Level Editor state
   let editorOpen = false;
@@ -689,10 +890,19 @@ function initGame(canvas, callbacks) {
     if (editorUI.inventory) {
       editorUI.inventory.style.display = editorOpen ? "none" : "flex";
     }
+    const inEdit = editorOpen && editorSubMode === "edit";
     if (editorUI.palette) {
-      const showPalette = editorOpen && editorSubMode === "edit";
-      editorUI.palette.classList.toggle("show", showPalette);
-      editorUI.palette.setAttribute("aria-hidden", String(!showPalette));
+      editorUI.palette.classList.toggle("show", inEdit);
+      editorUI.palette.setAttribute("aria-hidden", String(!inEdit));
+    }
+    if (editorUI.pauseBtn) {
+      editorUI.pauseBtn.classList.toggle("show", !inEdit);
+    }
+    if (editorUI.resetBtn) {
+      editorUI.resetBtn.classList.toggle("show", inEdit);
+    }
+    if (editorUI.deleteBtn) {
+      editorUI.deleteBtn.classList.toggle("active", editorTool === "erase");
     }
     editorUI.testBtn.classList.toggle("active", editorSubMode === "playtest");
     editorUI.toolButtons.forEach((btn) => {
@@ -715,7 +925,41 @@ function initGame(canvas, callbacks) {
     }
   }
 
+  // Automatically merge any 2 touching/overlapping walls that share the same axis & thickness
+  // into 1 single continuous wall object.
+  function mergeAdjacentWalls(walls) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < walls.length && !changed; i++) {
+        for (let j = i + 1; j < walls.length; j++) {
+          const a = walls[i];
+          const b = walls[j];
+          const sameVert = a.x === b.x && a.w === b.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+          const sameHoriz = a.y === b.y && a.h === b.h && a.x <= b.x + b.w && b.x <= a.x + a.w;
+          if (sameVert || sameHoriz) {
+            const minX = Math.min(a.x, b.x);
+            const minY = Math.min(a.y, b.y);
+            const maxX = Math.max(a.x + a.w, b.x + b.w);
+            const maxY = Math.max(a.y + a.h, b.y + b.h);
+            a.x = minX;
+            a.y = minY;
+            a.w = maxX - minX;
+            a.h = maxY - minY;
+            walls.splice(j, 1);
+            if (selectedRef && selectedRef.kind === "wall" && selectedRef.id === b.id) {
+              selectedRef.id = a.id;
+            }
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
   function commitLevelChange() {
+    mergeAdjacentWalls(levelData.walls);
     saveLevelData(levelData);
     runtime = buildRuntime(levelData);
     if (callbacks.onResetInventory) {
@@ -823,6 +1067,7 @@ function initGame(canvas, callbacks) {
     if (kind === "crate") return levelData.crates;
     if (kind === "ribbon") return levelData.ribbons;
     if (kind === "block") return levelData.blocks;
+    if (kind === "door") return levelData.doors;
     return null;
   }
 
@@ -865,6 +1110,12 @@ function initGame(canvas, callbacks) {
       const b = levelData.blocks[i];
       if (wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h) {
         return { kind: "block", id: b.id, obj: b };
+      }
+    }
+    for (let i = levelData.doors.length - 1; i >= 0; i--) {
+      const d = levelData.doors[i];
+      if (wx >= d.x && wx <= d.x + d.w && wy >= d.y && wy <= d.y + d.h) {
+        return { kind: "door", id: d.id, obj: d };
       }
     }
     // Check walls
@@ -925,6 +1176,17 @@ function initGame(canvas, callbacks) {
     editorUI.undoBtn.addEventListener("click", () => {
       undoEditor();
     });
+
+    if (editorUI.deleteBtn) {
+      editorUI.deleteBtn.addEventListener("click", () => {
+        if (!isEditing()) return;
+        if (selectedRef && selectedRef.kind !== "spawn") {
+          deleteEditorObject(selectedRef);
+          return;
+        }
+        setEditorTool("erase");
+      });
+    }
 
     editorUI.copyBtn.addEventListener("click", () => {
       const clean = sanitizeLevelData(levelData);
@@ -1408,6 +1670,14 @@ function initGame(canvas, callbacks) {
 
     if (e.button !== 0) return;
 
+    if (editorTool === "erase") {
+      const hit = hitTestEditorObject(worldPt.x, worldPt.y);
+      if (hit && hit.kind !== "spawn") {
+        deleteEditorObject({ kind: hit.kind, id: hit.id });
+      }
+      return;
+    }
+
     if (editorTool === "select") {
       const hit = hitTestEditorObject(worldPt.x, worldPt.y);
       if (hit) {
@@ -1429,7 +1699,7 @@ function initGame(canvas, callbacks) {
       return;
     }
 
-    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block") {
+    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door") {
       dragAction = {
         type: "draw",
         tool: editorTool,
@@ -1888,35 +2158,34 @@ function initGame(canvas, callbacks) {
     ctx.scale(scale, scale);
 
     if (!box.opened) {
-      ctx.fillStyle = "#FAE8EC";
+      // Single solid darker-white body (no monochrome transition)
+      ctx.fillStyle = "#EAE6E8";
       ctx.beginPath();
       ctx.roundRect(-22, -10, 44, 28, 6);
       ctx.fill();
 
-      ctx.fillStyle = "#F1D4DA";
-      ctx.beginPath();
-      ctx.roundRect(-22, 6, 44, 12, [0, 0, 6, 6]);
-      ctx.fill();
-
+      // Red ribbon stripe on body
       ctx.fillStyle = "#D1193E";
       ctx.fillRect(-5, -10, 10, 28);
 
+      // Pure white lid
       ctx.fillStyle = "#FFFFFF";
       ctx.beginPath();
       ctx.roundRect(-25, -20, 50, 13, 5);
       ctx.fill();
 
+      // Red ribbon stripe on lid
       ctx.fillStyle = "#D1193E";
       ctx.fillRect(-5, -20, 10, 13);
 
       drawRedRibbon(0, -22, 0.9, 0);
     } else {
-      ctx.fillStyle = "#E8CBD1";
+      ctx.fillStyle = "#EAE6E8";
       ctx.beginPath();
       ctx.roundRect(-22, -8, 44, 26, 6);
       ctx.fill();
 
-      ctx.fillStyle = "#B88C96";
+      ctx.fillStyle = "#D4CED1";
       ctx.beginPath();
       ctx.roundRect(-18, -8, 36, 10, 3);
       ctx.fill();
@@ -2239,11 +2508,23 @@ function initGame(canvas, callbacks) {
         state.x += state.vx * dt;
         state.y += state.vy * dt;
 
+        // Smoothly auto-open doors when player or companion approaches
+        for (const d of runtime.doors) {
+          const cx = d.x + d.w / 2;
+          const cy = d.y + d.h / 2;
+          const distP = Math.hypot(state.x - cx, state.y - cy);
+          const distC = Math.hypot(companion.x - cx, companion.y - cy);
+          const openDist = Math.max(d.w, d.h) * 0.65 + 48;
+          const targetOpen = Math.min(distP, distC) < openDist ? 1 : 0;
+          d.openAmt += (targetOpen - d.openAmt) * (1 - Math.exp(-10 * dt));
+        }
+
         // Solid obstacle list for crate pushing and player collisions
         const solidObstacles = [
           ...runtime.walls,
           ...runtime.ribbons.filter((r) => !r.cut),
           ...runtime.blocks.filter((b) => !b.broken),
+          ...runtime.doors.filter((d) => d.openAmt < 0.45),
         ];
 
         // Non-inverted capped pushable crates
@@ -2375,6 +2656,24 @@ function initGame(canvas, callbacks) {
           companion.walkCycle += 2.2 * dt;
         }
 
+        // Companion collides with walls, ribbons, blocks, and crates just like the player
+        for (const rect of [...solidObstacles, ...runtime.crates]) {
+          const res = resolveCircleRect(companion.x, companion.y, PLAYER_RADIUS, rect);
+          companion.x = res.x;
+          companion.y = res.y;
+        }
+        for (const obj of [...runtime.boxes, ...runtime.notes]) {
+          const dx = companion.x - obj.x;
+          const dy = companion.y - obj.y;
+          const dist = Math.hypot(dx, dy);
+          const minSep = 36;
+          if (dist > 0 && dist < minSep) {
+            const push = (minSep - dist) / dist;
+            companion.x += dx * push;
+            companion.y += dy * push;
+          }
+        }
+
         // Companion mimics jumps slightly delayed & hops staggered during cheers
         if (!companion.isGrounded) {
           companion.vz -= GRAVITY * dt;
@@ -2467,6 +2766,27 @@ function initGame(canvas, callbacks) {
         const camSmooth = 1 - Math.exp(-8 * dt);
         state.camX += (state.x - state.camX) * camSmooth;
         state.camY += (state.y - state.camY) * camSmooth;
+
+        // Smoothly fade EACH connected building roof & lower ALL its walls together
+        const roofMargin = 72;
+        const fadeStep = 1 - Math.exp(-8 * dt);
+        for (const room of runtime.rooms) {
+          let nearOrInside = false;
+          const parts = room.subRooms && room.subRooms.length > 0 ? room.subRooms : [room];
+          for (const part of parts) {
+            if (
+              state.x >= part.minX - roofMargin &&
+              state.x <= part.maxX + roofMargin &&
+              state.y >= part.minY - roofMargin &&
+              state.y <= part.maxY + roofMargin
+            ) {
+              nearOrInside = true;
+              break;
+            }
+          }
+          const targetAlpha = nearOrInside ? 0 : 1;
+          room.alpha += (targetAlpha - room.alpha) * fadeStep;
+        }
       }
     }
 
@@ -2479,42 +2799,224 @@ function initGame(canvas, callbacks) {
     ctx.scale(activeZoom(), activeZoom());
     ctx.translate(-activeCamX(), -activeCamY());
 
-    // Flat blush walls
-    for (const w of runtime.walls) {
-      ctx.fillStyle = "#D99AA8";
-      ctx.fillRect(w.x, w.y + 8, w.w, w.h);
-      ctx.fillStyle = "#E8B7C2";
-      ctx.fillRect(w.x, w.y, w.w, w.h);
-    }
+    // Simple, brand-matched 2.5D walls & darker cement breakable blocks (PER-ROOM wall height!)
+    const BASE_WALL_HEIGHT = 28;
+    const TALL_WALL_HEIGHT = 64;
+    const WALL_TOP_COLOR = "#FAE8EC";
+    const WALL_FRONT_COLOR = "#E5B2BE";
+    const BLOCK_TOP_COLOR = "#C7B0B5";
+    const BLOCK_FRONT_COLOR = "#A38B91";
+    const CEMENT_SPECK_LIGHT = "rgba(250, 232, 236, 0.35)";
+    const CEMENT_SPECK_DARK = "rgba(102, 74, 82, 0.25)";
 
-    // Red ribbon barriers
-    for (const r of runtime.ribbons) {
-      if (r.cut) continue;
-      ctx.fillStyle = "#A81130";
-      ctx.fillRect(r.x, r.y + 6, r.w, r.h);
-      ctx.fillStyle = "#D1193E";
-      ctx.fillRect(r.x, r.y, r.w, r.h);
-      drawRedRibbon(r.x + r.w / 2, r.y + r.h / 2, 0.85, 0);
-    }
+    // Compute each wall/block's own height from the closed room(s) it borders
+    const getWallHeight = (rect) => {
+      if (isEditing() || runtime.rooms.length === 0) return BASE_WALL_HEIGHT;
+      let maxRoomAlpha = 0;
+      let touchesRoom = false;
+      const pad = 28;
+      for (const room of runtime.rooms) {
+        if (
+          rect.x + rect.w >= room.minX - pad &&
+          rect.x <= room.maxX + pad &&
+          rect.y + rect.h >= room.minY - pad &&
+          rect.y <= room.maxY + pad
+        ) {
+          touchesRoom = true;
+          if (room.alpha > maxRoomAlpha) maxRoomAlpha = room.alpha;
+        }
+      }
+      if (!touchesRoom) return BASE_WALL_HEIGHT;
+      return BASE_WALL_HEIGHT + maxRoomAlpha * (TALL_WALL_HEIGHT - BASE_WALL_HEIGHT);
+    };
 
-    // Cracked stone blocks
-    for (const b of runtime.blocks) {
-      if (b.broken) continue;
-      ctx.fillStyle = "#BA919B";
-      ctx.fillRect(b.x, b.y + 6, b.w, b.h);
-      ctx.fillStyle = "#D6B6BE";
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = "#8C656E";
+    const intactBlocks = runtime.blocks
+      .filter((b) => !b.broken)
+      .map((b) => ({ ...b, isBlock: true, wh: getWallHeight(b) }));
+    const allWallRects = [
+      ...runtime.walls.map((w) => ({ ...w, isBlock: false, wh: getWallHeight(w) })),
+      ...intactBlocks,
+    ].sort((a, b) => a.y + a.h - (b.y + b.h));
+
+    // Deterministic cement speckle helper (stays completely still, never flickers)
+    const drawCementSpeckles = (x, y, w, h, seed) => {
+      const count = Math.max(4, Math.min(28, Math.floor((w * h) / 380)));
+      for (let i = 0; i < count; i++) {
+        const s1 = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+        const s2 = Math.sin(seed * 45.164 + i * 19.19) * 24634.6345;
+        const rx = s1 - Math.floor(s1);
+        const ry = s2 - Math.floor(s2);
+        const px = x + 4 + rx * Math.max(1, w - 8);
+        const py = y + 3 + ry * Math.max(1, h - 6);
+        const r = 1.4 + (i % 3) * 0.7;
+        ctx.fillStyle = i % 2 === 0 ? CEMENT_SPECK_DARK : CEMENT_SPECK_LIGHT;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    // Render a batch of walls/blocks back-to-front by base Y (y + h)
+    // Merging each pass into a single Path with nonzero fill ensures connected
+    // walls (vertical + horizontal) blend as 1 seamless solid object with ZERO
+    // overlapping corner seams or double-alpha artifacts!
+    const drawMergedWallBatch = (rects) => {
+      if (rects.length === 0) return;
+
+      // Soft Fade effect ONLY when the specific wall is tall (> 34px); short walls stay crisp & solid
+      let fadeBatch = false;
+      if (!isEditing()) {
+        for (const w of rects) {
+          if (
+            w.wh > 34 &&
+            w.y + w.h > state.y + 16 &&
+            state.x + 22 > w.x &&
+            state.x - 22 < w.x + w.w &&
+            state.y - 36 < w.y + w.h &&
+            state.y + 18 > w.y - w.wh
+          ) {
+            fadeBatch = true;
+            break;
+          }
+        }
+      }
+
+      ctx.save();
+      if (fadeBatch) ctx.globalAlpha = 0.42;
+
+      // Draw back-to-front in same-type runs using each wall's own height (w.wh)
+      // Each run uses a single combined path fill so overlapping corners never double-blend!
+      let i = 0;
+      while (i < rects.length) {
+        const isBlockRun = rects[i].isBlock;
+        let j = i + 1;
+        while (
+          j < rects.length &&
+          rects[j].isBlock === isBlockRun &&
+          rects[j].y + rects[j].h === rects[i].y + rects[i].h
+        ) {
+          j++;
+        }
+
+        if (!isBlockRun) {
+          ctx.fillStyle = WALL_FRONT_COLOR;
+          ctx.beginPath();
+          for (let k = i; k < j; k++) {
+            const w = rects[k];
+            ctx.rect(w.x, w.y + w.h - w.wh, w.w, w.wh);
+          }
+          ctx.fill("nonzero");
+
+          ctx.fillStyle = WALL_TOP_COLOR;
+          ctx.beginPath();
+          for (let k = i; k < j; k++) {
+            const w = rects[k];
+            ctx.rect(w.x, w.y - w.wh, w.w, w.h);
+          }
+          ctx.fill("nonzero");
+        } else {
+          ctx.fillStyle = BLOCK_FRONT_COLOR;
+          ctx.beginPath();
+          for (let k = i; k < j; k++) {
+            const b = rects[k];
+            ctx.rect(b.x, b.y + b.h - b.wh, b.w, b.wh);
+          }
+          ctx.fill("nonzero");
+          for (let k = i; k < j; k++) {
+            const b = rects[k];
+            const seed = b.x * 0.13 + b.y * 0.37 + b.w * 0.07;
+            drawCementSpeckles(b.x, b.y + b.h - b.wh, b.w, b.wh, seed + 7.1);
+          }
+
+          ctx.fillStyle = BLOCK_TOP_COLOR;
+          ctx.beginPath();
+          for (let k = i; k < j; k++) {
+            const b = rects[k];
+            ctx.rect(b.x, b.y - b.wh, b.w, b.h);
+          }
+          ctx.fill("nonzero");
+          for (let k = i; k < j; k++) {
+            const b = rects[k];
+            const seed = b.x * 0.13 + b.y * 0.37 + b.w * 0.07;
+            drawCementSpeckles(b.x, b.y - b.wh, b.w, b.h, seed);
+          }
+        }
+
+        i = j;
+      }
+
+      ctx.restore();
+    };
+
+    const drawRibbonBarrier = (r) => {
+      const horizontal = r.w >= r.h;
+      const sway = Math.sin(promptPhase * 3.2 + r.x * 0.02 + r.y * 0.02) * 3.5;
+
+      const x1 = horizontal ? r.x + 8 : r.x + r.w / 2;
+      const y1 = horizontal ? r.y + r.h / 2 : r.y + 8;
+      const x2 = horizontal ? r.x + r.w - 8 : r.x + r.w / 2;
+      const y2 = horizontal ? r.y + r.h / 2 : r.y + r.h - 8;
+
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+
+      // Soft floating shadow underneath the ribbon rope
+      ctx.save();
+      ctx.strokeStyle = "rgba(209, 25, 62, 0.14)";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(b.x + b.w * 0.25, b.y + b.h * 0.25);
-      ctx.lineTo(b.x + b.w * 0.56, b.y + b.h * 0.52);
-      ctx.lineTo(b.x + b.w * 0.72, b.y + b.h * 0.34);
-      ctx.lineTo(b.x + b.w * 0.58, b.y + b.h * 0.58);
-      ctx.lineTo(b.x + b.w * 0.42, b.y + b.h * 0.8);
-      ctx.lineTo(b.x + b.w * 0.5, b.y + b.h * 0.56);
-      ctx.closePath();
-      ctx.fill();
-    }
+      ctx.moveTo(x1, y1 + 10);
+      ctx.quadraticCurveTo(midX, midY + 12 + sway * 0.4, x2, y2 + 10);
+      ctx.stroke();
+
+      // Floating red silk string/rope
+      const liftY = -12;
+      ctx.strokeStyle = "#B51435";
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + liftY + 2);
+      ctx.quadraticCurveTo(midX, midY + liftY + 7 + sway, x2, y2 + liftY + 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#D1193E";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + liftY);
+      ctx.quadraticCurveTo(midX, midY + liftY + 5 + sway, x2, y2 + liftY);
+      ctx.stroke();
+
+      // Subtle glossy highlight along the floating silk string
+      ctx.strokeStyle = "#FAE8EC";
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + liftY - 1);
+      ctx.quadraticCurveTo(midX, midY + liftY + 4 + sway, x2, y2 + liftY - 1);
+      ctx.stroke();
+      ctx.restore();
+
+      // Two brand-matched stanchion posts holding the floating rope ends
+      const drawPost = (px, py) => {
+        ctx.fillStyle = "rgba(209, 25, 62, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(px, py + 6, 8, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = WALL_FRONT_COLOR;
+        ctx.beginPath();
+        ctx.roundRect(px - 4.5, py - 22, 9, 28, 4);
+        ctx.fill();
+        ctx.fillStyle = "#FFC756";
+        ctx.beginPath();
+        ctx.arc(px, py - 23, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      drawPost(x1, y1);
+      drawPost(x2, y2);
+
+      // Floating red bow tied at the center of the swaying string
+      drawRedRibbon(midX, midY + liftY + 3 + sway * 0.55, 0.9, sway * 0.03);
+    };
 
     // Subtle dust & tool burst puffs
     for (const p of dustPuffs) {
@@ -2528,23 +3030,192 @@ function initGame(canvas, callbacks) {
       ctx.restore();
     }
 
-    // Depth-sort boxes, notes, crates, player, and companion by Y
+    // Unified seamless flashlight glow (circle + cone merged, soft gradient edges, drawn UNDER characters!)
+    if (!isEditing() && state.flashlightOn) {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      if (lightCanvas.width !== cw || lightCanvas.height !== ch) {
+        lightCanvas.width = cw;
+        lightCanvas.height = ch;
+      }
+
+      const z = activeZoom();
+      const px = ((state.x - activeCamX()) * z + width / 2) * dpr;
+      const py = ((state.y - 8 - activeCamY()) * z + height / 2) * dpr;
+      const haloR = 54 * z * dpr;
+      const coneLen = 300 * z * dpr;
+      const halfSpread = 0.36;
+      const angle = state.facingAngle;
+
+      lightCtx.setTransform(1, 0, 0, 1, 0, 0);
+      lightCtx.clearRect(0, 0, cw, ch);
+
+      // Soft blur gives the cone's side edges the exact same gradient transition as the circle
+      lightCtx.filter = `blur(${Math.max(4, Math.round(16 * z * dpr))}px)`;
+      lightCtx.fillStyle = "#FFF4CC";
+      lightCtx.beginPath();
+      // Single merged path: personal circle + overlapping cone triangle (no seam!)
+      lightCtx.arc(px, py, haloR, 0, Math.PI * 2);
+      lightCtx.moveTo(px, py);
+      lightCtx.arc(px, py, coneLen, angle - halfSpread, angle + halfSpread);
+      lightCtx.closePath();
+      lightCtx.fill();
+      lightCtx.filter = "none";
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(lightCanvas, 0, 0);
+      ctx.restore();
+    }
+
+    const drawDoor = (d) => {
+      const dh = getWallHeight(d);
+      const horizontal = d.w >= d.h;
+      const open = Math.max(0, Math.min(1, d.openAmt || 0));
+
+      ctx.save();
+      if (horizontal) {
+        const frameW = Math.min(7, Math.max(4, d.w * 0.14));
+        const innerW = Math.max(2, d.w - frameW * 2);
+        const halfW = innerW / 2;
+        const slide = open * Math.max(0, halfW - 2);
+        const panelW = Math.max(0, halfW - slide);
+
+        // Soft doorway floor shadow when open
+        if (open > 0.05) {
+          ctx.fillStyle = "rgba(122, 24, 46, 0.12)";
+          ctx.fillRect(d.x + frameW, d.y + 2, innerW, d.h - 2);
+        }
+
+        // Left & right sliding double-door panels
+        if (panelW > 0.5) {
+          // Left panel
+          ctx.fillStyle = "#D1193E";
+          ctx.fillRect(d.x + frameW, d.y + d.h - dh, panelW, dh);
+          ctx.fillStyle = "#D1193E";
+          ctx.fillRect(d.x + frameW, d.y - dh, panelW, d.h);
+          // Right panel
+          ctx.fillStyle = "#D1193E";
+          ctx.fillRect(d.x + d.w - frameW - panelW, d.y + d.h - dh, panelW, dh);
+          ctx.fillStyle = "#D1193E";
+          ctx.fillRect(d.x + d.w - frameW - panelW, d.y - dh, panelW, d.h);
+
+          // Yellow door knobs near the meeting center
+          if (panelW > 7) {
+            ctx.fillStyle = "#FFC756";
+            const knobY = d.y + d.h - dh * 0.48;
+            ctx.beginPath();
+            ctx.arc(d.x + frameW + panelW - 5, knobY, 2.8, 0, Math.PI * 2);
+            ctx.arc(d.x + d.w - frameW - panelW + 5, knobY, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Center seam line when mostly closed
+        if (open < 0.12) {
+          ctx.fillStyle = "#B51435";
+          ctx.fillRect(d.x + d.w / 2 - 1, d.y + d.h - dh, 2, dh);
+        }
+
+        // Brand-red side frame posts (always visible)
+        ctx.fillStyle = "#B51435";
+        ctx.fillRect(d.x, d.y + d.h - dh, frameW, dh);
+        ctx.fillRect(d.x + d.w - frameW, d.y + d.h - dh, frameW, dh);
+        ctx.fillStyle = "#D1193E";
+        ctx.fillRect(d.x, d.y - dh, frameW, d.h);
+        ctx.fillRect(d.x + d.w - frameW, d.y - dh, frameW, d.h);
+      } else {
+        const frameH = Math.min(7, Math.max(4, d.h * 0.14));
+        const innerH = Math.max(2, d.h - frameH * 2);
+        const halfH = innerH / 2;
+        const slide = open * Math.max(0, halfH - 2);
+        const panelH = Math.max(0, halfH - slide);
+
+        if (open > 0.05) {
+          ctx.fillStyle = "rgba(122, 24, 46, 0.12)";
+          ctx.fillRect(d.x + 2, d.y + frameH, d.w - 2, innerH);
+        }
+
+        if (panelH > 0.5) {
+          // Top panel
+          ctx.fillStyle = "#B51435";
+          ctx.fillRect(d.x, d.y + frameH + panelH - dh, d.w, dh);
+          ctx.fillStyle = "#D1193E";
+          ctx.fillRect(d.x, d.y + frameH - dh, d.w, panelH);
+          // Bottom panel
+          ctx.fillStyle = "#B51435";
+          ctx.fillRect(d.x, d.y + d.h - frameH - dh, d.w, dh);
+          ctx.fillStyle = "#D1193E";
+          ctx.fillRect(d.x, d.y + d.h - frameH - panelH - dh, d.w, panelH);
+        }
+
+        // Top & bottom brand-red frame posts
+        ctx.fillStyle = "#B51435";
+        ctx.fillRect(d.x, d.y + frameH - dh, d.w, dh);
+        ctx.fillRect(d.x, d.y + d.h - dh, d.w, dh);
+        ctx.fillStyle = "#D1193E";
+        ctx.fillRect(d.x, d.y - dh, d.w, frameH);
+        ctx.fillRect(d.x, d.y + d.h - frameH - dh, d.w, frameH);
+      }
+      ctx.restore();
+    };
+
+    // Draw ALL wall/block ground shadows in one single unified path BEFORE depth-sorted entities
+    // so corners between horizontal & vertical walls NEVER overlap into darker squares!
+    if (allWallRects.length > 0) {
+      ctx.fillStyle = "rgba(209, 25, 62, 0.12)";
+      ctx.beginPath();
+      for (const w of allWallRects) {
+        ctx.rect(w.x, w.y + w.h - 2, w.w, 8);
+      }
+      ctx.fill("nonzero");
+    }
+
+    // Depth-sort ribbons, doors, boxes, notes, crates, player, and companion by base Y,
+    // flushing merged wall/block batches in the exact right Y order so walls COVER what's behind them!
     const drawList = [];
-    for (const b of runtime.boxes) drawList.push({ y: b.y, type: "box", obj: b });
-    for (const n of runtime.notes) drawList.push({ y: n.y, type: "note", obj: n });
-    for (const c of runtime.crates) drawList.push({ y: c.y + c.h / 2, type: "crate", obj: c });
-    drawList.push({ y: state.y, type: "player" });
-    drawList.push({ y: companion.y, type: "companion" });
+    for (const r of runtime.ribbons) {
+      if (!r.cut) drawList.push({ y: r.y + r.h, type: "ribbon", obj: r });
+    }
+    for (const d of runtime.doors) {
+      const isOpening = (d.openAmt || 0) > 0.12;
+      const isVertical = d.h > d.w;
+      // Keep opening doors (and side/vertical doors) behind characters so players
+      // never clip under a door post or panel when walking through!
+      const sortY = isOpening ? -100000 : isVertical ? d.y + 1 : d.y + d.h;
+      drawList.push({ y: sortY, type: "door", obj: d });
+    }
+    for (const b of runtime.boxes) drawList.push({ y: b.y + 12, type: "box", obj: b });
+    for (const n of runtime.notes) drawList.push({ y: n.y + 10, type: "note", obj: n });
+    for (const c of runtime.crates) drawList.push({ y: c.y + c.h, type: "crate", obj: c });
+    drawList.push({ y: state.y + 16, type: "player" });
+    drawList.push({ y: companion.y + 16, type: "companion" });
     drawList.sort((a, b) => a.y - b.y);
 
+    let wallIdx = 0;
+    const flushWallsUpTo = (maxY) => {
+      const batch = [];
+      while (wallIdx < allWallRects.length && allWallRects[wallIdx].y + allWallRects[wallIdx].h <= maxY) {
+        batch.push(allWallRects[wallIdx]);
+        wallIdx++;
+      }
+      if (batch.length > 0) drawMergedWallBatch(batch);
+    };
+
     for (const entry of drawList) {
-      if (entry.type === "box") {
+      flushWallsUpTo(entry.y);
+      if (entry.type === "ribbon") {
+        drawRibbonBarrier(entry.obj);
+      } else if (entry.type === "door") {
+        drawDoor(entry.obj);
+      } else if (entry.type === "box") {
         drawGiftBox(entry.obj);
       } else if (entry.type === "note") {
         drawNoteBox(entry.obj);
       } else if (entry.type === "crate") {
         const cr = entry.obj;
-        ctx.fillStyle = "rgba(122, 24, 46, 0.16)";
+        ctx.fillStyle = "rgba(209, 25, 62, 0.14)";
         ctx.beginPath();
         ctx.roundRect(cr.x + 2, cr.y + 8, cr.w, cr.h, 8);
         ctx.fill();
@@ -2552,14 +3223,274 @@ function initGame(canvas, callbacks) {
         ctx.beginPath();
         ctx.roundRect(cr.x, cr.y, cr.w, cr.h, 8);
         ctx.fill();
-        ctx.fillStyle = "#FFE19E";
+        ctx.fillStyle = "#FAE8EC";
+        ctx.globalAlpha = 0.45;
         ctx.beginPath();
         ctx.roundRect(cr.x + 6, cr.y + 6, cr.w - 12, cr.h - 16, 4);
         ctx.fill();
+        ctx.globalAlpha = 1;
       } else if (entry.type === "player") {
         drawChibi(state, GIRL_PALETTE);
       } else {
         drawChibi(companion, BOY_PALETTE);
+      }
+    }
+
+    // Flush any remaining walls that sit in front of everything
+    flushWallsUpTo(Infinity);
+
+    // Orientation-aware intersecting cross-gable roofs (matching RPG / sketch style):
+    // - Shared building alpha keeps all connected wings fading & lowering together
+    // - Tall wings (width < height): front-facing A-frame gable roof (drawn FIRST)
+    // - Wide wings (width >= height): sideways gable roof (drawn SECOND)
+    // - Where a wide wing meets a tall gable wing, its ridge extends onto the gable
+    //   slope forming a crisp interlocking chevron/valley junction (no flat seam!).
+    if (!isEditing() && runtime.rooms.length > 0) {
+      for (const room of runtime.rooms) {
+        if (room.alpha <= 0.01) continue;
+        const rWallH = BASE_WALL_HEIGHT + room.alpha * (TALL_WALL_HEIGHT - BASE_WALL_HEIGHT);
+        const outerPadX = 28;
+        const outerPadTop = 26;
+        const outerPadBottom = 20;
+        const sharedPad = 10;
+        const touchGap = GRID_SIZE * 2;
+
+        const rawParts = (room.subRooms && room.subRooms.length > 0 ? room.subRooms : [room]).slice();
+        const isWide = (p) => p.maxX - p.minX >= p.maxY - p.minY;
+        const overlapsY = (a, b) => a.minY < b.maxY && b.minY < a.maxY;
+        const overlapsX = (a, b) => a.minX < b.maxX && b.minX < a.maxX;
+
+        // Detect which tall front-facing wings project forward from a wide wing above them
+        const getLayer = (p) => {
+          if (isWide(p)) return 1; // wide sideways wings sit in the middle layer
+          for (const other of rawParts) {
+            if (other === p || !isWide(other)) continue;
+            if (overlapsX(p, other) && other.maxY <= p.minY + 2 && p.minY - other.maxY <= touchGap) {
+              return 2; // front-extending gable draws ON TOP of the wide wing above it!
+            }
+          }
+          return 0; // side/main tall gables draw first so wide chevron valleys interlock onto them
+        };
+
+        const parts = rawParts.sort((a, b) => {
+          const la = getLayer(a);
+          const lb = getLayer(b);
+          if (la !== lb) return la - lb;
+          return a.maxY - b.maxY;
+        });
+
+        ctx.save();
+        ctx.globalAlpha = room.alpha;
+
+        for (const part of parts) {
+          const wide = isWide(part);
+          let touchesTop = false;
+          let touchesBottom = false;
+          let leftTallNeighbor = null;
+          let rightTallNeighbor = null;
+          let topWideNeighbor = null;
+          const leftCutRanges = [];
+          const rightCutRanges = [];
+
+          for (const other of parts) {
+            if (other === part) continue;
+            const otherWide = isWide(other);
+
+            if (overlapsY(part, other)) {
+              const touchingLeft = other.maxX <= part.minX + 2 && part.minX - other.maxX <= touchGap;
+              const touchingRight = other.minX >= part.maxX - 2 && other.minX - part.maxX <= touchGap;
+
+              if (touchingLeft) {
+                if (wide && !otherWide) {
+                  leftTallNeighbor = other;
+                } else if (!wide && !otherWide) {
+                  leftCutRanges.push([
+                    other.minY - rWallH - outerPadTop,
+                    other.maxY - rWallH + outerPadBottom - 6,
+                  ]);
+                } else if (wide && otherWide) {
+                  leftCutRanges.push([
+                    other.minY - rWallH - outerPadTop,
+                    other.maxY - rWallH + outerPadBottom - 6,
+                  ]);
+                }
+              }
+
+              if (touchingRight) {
+                if (wide && !otherWide) {
+                  rightTallNeighbor = other;
+                } else if (!wide && !otherWide) {
+                  rightCutRanges.push([
+                    other.minY - rWallH - outerPadTop,
+                    other.maxY - rWallH + outerPadBottom - 6,
+                  ]);
+                } else if (wide && otherWide) {
+                  rightCutRanges.push([
+                    other.minY - rWallH - outerPadTop,
+                    other.maxY - rWallH + outerPadBottom - 6,
+                  ]);
+                }
+              }
+            }
+
+            if (overlapsX(part, other)) {
+              if (other.maxY <= part.minY + 2 && part.minY - other.maxY <= touchGap) {
+                touchesTop = true;
+                if (!wide && otherWide) topWideNeighbor = other;
+              }
+              if (other.minY >= part.maxY - 2 && other.minY - part.maxY <= touchGap) touchesBottom = true;
+            }
+          }
+
+          const hasLeftCut = leftCutRanges.length > 0;
+          const hasRightCut = rightCutRanges.length > 0;
+          const padT = touchesTop ? sharedPad : outerPadTop;
+          // Wide wings always keep outerPadBottom so the front wall's cream top never peeks out
+          const padB = !wide && touchesBottom ? sharedPad : outerPadBottom;
+          const rx = part.minX - outerPadX;
+          const ry = part.minY - rWallH - padT;
+          const rw = part.maxX - part.minX + outerPadX * 2;
+          const rh = part.maxY - part.minY + padT + padB;
+
+          ctx.save();
+          if (hasLeftCut || hasRightCut) {
+            const clipTop = ry - 80;
+            const clipBot = ry + rh + 60;
+            const clipL = rx - 10;
+            const clipR = rx + rw + 10;
+            ctx.beginPath();
+            ctx.rect(clipL, clipTop, clipR - clipL, clipBot - clipTop);
+            const trimW = outerPadX - sharedPad + 10;
+            for (const [cy0, cy1] of leftCutRanges) {
+              ctx.rect(clipL, cy0, trimW, Math.max(0, cy1 - cy0));
+            }
+            for (const [cy0, cy1] of rightCutRanges) {
+              ctx.rect(part.maxX + sharedPad, cy0, trimW, Math.max(0, cy1 - cy0));
+            }
+            ctx.clip("evenodd");
+          }
+
+          if (wide) {
+            // Wide / horizontal wing: sideways gable roof with interlocking chevron valleys
+            // where it meets a tall front-facing gable wing!
+            const ridgeY = ry + rh * 0.38;
+            const frontEaveY = ry + rh;
+
+            let leftJoinX = rx;
+            let leftRidgeTipX = rx;
+            let rightJoinX = rx + rw;
+            let rightRidgeTipX = rx + rw;
+
+            if (leftTallNeighbor) {
+              const vMidX = (leftTallNeighbor.minX + leftTallNeighbor.maxX) / 2;
+              const vRightEaveX = leftTallNeighbor.maxX + outerPadX;
+              const vHalfW = vRightEaveX - vMidX;
+              leftJoinX = leftTallNeighbor.maxX + sharedPad;
+              leftRidgeTipX = vMidX + Math.min(18, vHalfW * 0.22);
+            }
+            if (rightTallNeighbor) {
+              const vMidX = (rightTallNeighbor.minX + rightTallNeighbor.maxX) / 2;
+              const vLeftEaveX = rightTallNeighbor.minX - outerPadX;
+              const vHalfW = vMidX - vLeftEaveX;
+              rightJoinX = rightTallNeighbor.minX - sharedPad;
+              rightRidgeTipX = vMidX - Math.min(18, vHalfW * 0.22);
+            }
+
+            // Back slope (darker shade, chevron ends where intersecting a gable slope)
+            ctx.fillStyle = "#B51435";
+            ctx.beginPath();
+            ctx.moveTo(leftJoinX, ry);
+            ctx.lineTo(rightJoinX, ry);
+            ctx.lineTo(rightRidgeTipX, ridgeY);
+            ctx.lineTo(leftRidgeTipX, ridgeY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Front slope (bright brand red, chevron ends where intersecting a gable slope)
+            ctx.fillStyle = "#D1193E";
+            ctx.beginPath();
+            ctx.moveTo(leftRidgeTipX, ridgeY);
+            ctx.lineTo(rightRidgeTipX, ridgeY);
+            ctx.lineTo(rightJoinX, frontEaveY);
+            ctx.lineTo(leftJoinX, frontEaveY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Crisp front eave lip along the horizontal bottom edge
+            ctx.fillStyle = "#B51435";
+            ctx.fillRect(leftJoinX, frontEaveY - 7, rightJoinX - leftJoinX, 7);
+
+            // Raised center ridge highlight pointing into the intersecting gable valley
+            ctx.fillStyle = "rgba(250, 232, 236, 0.3)";
+            ctx.fillRect(leftRidgeTipX, ridgeY - 3, rightRidgeTipX - leftRidgeTipX, 6);
+          } else {
+            // Tall / vertical wing: front-facing A-frame gable roof (perfectly centered ridge)
+            const midX = (part.minX + part.maxX) / 2;
+            const peakH = Math.min(54, Math.max(26, rw * 0.28));
+            const frontEaveY = part.maxY - rWallH + (touchesBottom ? sharedPad : 14);
+            const frontPeakY = frontEaveY - peakH;
+            let backEaveY = part.minY - rWallH - padT;
+            let backPeakY = backEaveY - peakH;
+            if (topWideNeighbor) {
+              const wRy = topWideNeighbor.minY - rWallH - outerPadTop;
+              const wRh = topWideNeighbor.maxY - topWideNeighbor.minY + outerPadTop + outerPadBottom;
+              const wideRidgeY = wRy + wRh * 0.38;
+              const wideFrontEaveY = wRy + wRh;
+              backPeakY = wideRidgeY + 2;
+              backEaveY = wideFrontEaveY;
+            }
+
+            // Triangular gable front wall underneath the inverted-V peak
+            ctx.fillStyle = WALL_FRONT_COLOR;
+            ctx.beginPath();
+            ctx.moveTo(part.minX - 20, frontEaveY + 10);
+            ctx.lineTo(part.minX - 20, frontEaveY - 4);
+            ctx.lineTo(midX, frontPeakY + 2);
+            ctx.lineTo(part.maxX + 20, frontEaveY - 4);
+            ctx.lineTo(part.maxX + 20, frontEaveY + 10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Left roof slope (bright brand red)
+            ctx.fillStyle = "#D1193E";
+            ctx.beginPath();
+            ctx.moveTo(rx, backEaveY);
+            ctx.lineTo(midX, backPeakY);
+            ctx.lineTo(midX, frontPeakY);
+            ctx.lineTo(rx, frontEaveY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Right roof slope (darker brand red for pitched depth)
+            ctx.fillStyle = "#B51435";
+            ctx.beginPath();
+            ctx.moveTo(midX, backPeakY);
+            ctx.lineTo(rx + rw, backEaveY);
+            ctx.lineTo(rx + rw, frontEaveY);
+            ctx.lineTo(midX, frontPeakY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Crisp front inverted-V eave lip
+            ctx.strokeStyle = "#B51435";
+            ctx.lineWidth = 7;
+            ctx.lineCap = hasLeftCut || hasRightCut ? "butt" : "round";
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            ctx.moveTo(rx, frontEaveY);
+            ctx.lineTo(midX, frontPeakY);
+            ctx.lineTo(rx + rw, frontEaveY);
+            ctx.stroke();
+
+            // Raised vertical center ridge highlight
+            ctx.fillStyle = "rgba(250, 232, 236, 0.3)";
+            ctx.fillRect(midX - 2.5, backPeakY, 5, frontPeakY - backPeakY);
+          }
+
+          ctx.restore();
+        }
+
+        ctx.restore();
       }
     }
 
@@ -2571,22 +3502,6 @@ function initGame(canvas, callbacks) {
       const alpha = progress > 0.7 ? Math.max(0, 1 - (progress - 0.7) / 0.3) : 1;
       const tilt = Math.sin(h.swayPhase + h.life * h.swaySpeed) * 0.18;
       drawHeart(h.x + swayX, h.y, h.size * scalePop, h.color, alpha, tilt);
-    }
-
-    // Flashlight warm glowing beam projected in facing direction
-    if (!isEditing() && state.flashlightOn) {
-      const bx = state.x + Math.cos(state.facingAngle) * 78;
-      const by = state.y - 10 + Math.sin(state.facingAngle) * 62;
-      const beam = ctx.createRadialGradient(bx, by, 14, bx, by, 175);
-      beam.addColorStop(0, "rgba(255, 244, 196, 0.55)");
-      beam.addColorStop(0.55, "rgba(255, 228, 150, 0.22)");
-      beam.addColorStop(1, "rgba(255, 228, 150, 0)");
-      ctx.save();
-      ctx.fillStyle = beam;
-      ctx.beginPath();
-      ctx.arc(bx, by, 175, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     }
 
     // Single closest [E] prompt (never shows F!)

@@ -27,6 +27,10 @@
         </svg>
     </button>
 
+    <button class="pause-button" id="editorResetBtn" aria-label="Reset Map" title="Reset Map">
+        <i data-lucide="rotate-ccw"></i>
+    </button>
+
     <div class="inventory-container" id="inventoryContainer">
         <button class="button-icon" id="buttonScissors" aria-label="Scissors"><i data-lucide="scissors"></i></button>
         <button class="button-icon" id="buttonFlashlight" aria-label="Flashlight"><i data-lucide="flashlight"></i></button>
@@ -94,8 +98,8 @@
 
     <div class="editor-controls" id="editorPanel" aria-hidden="true">
         <button class="button-icon" id="editorUndoBtn" aria-label="Undo" title="Undo (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
+        <button class="button-icon" id="editorDeleteBtn" aria-label="Remove" title="Remove Object"><i data-lucide="trash-2"></i></button>
         <button class="button-icon" id="editorCopyBtn" aria-label="Copy Code" title="Copy Code"><i data-lucide="copy"></i></button>
-        <button class="button-icon" id="editorResetBtn" aria-label="Reset Map" title="Reset Map"><i data-lucide="rotate-ccw"></i></button>
         <button class="button-icon" id="editorTestBtn" aria-label="Playtest" title="Playtest (T)"><i data-lucide="play"></i></button>
     </div>
 
@@ -159,13 +163,22 @@
             </button>
             <button class="palette-tile" data-tool="wall" data-label="Wall" aria-label="Wall">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="6" y="16" width="36" height="22" rx="4" fill="#D99AA8"/>
-                    <rect x="6" y="11" width="36" height="20" rx="4" fill="#E8B7C2"/>
+                    <rect x="6" y="16" width="36" height="22" rx="4" fill="#E5B2BE"/>
+                    <rect x="6" y="11" width="36" height="20" rx="4" fill="#FAE8EC"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="door" data-label="Door" aria-label="Door">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="8" width="32" height="32" rx="5" fill="#B51435"/>
+                    <rect x="12" y="12" width="24" height="28" rx="3" fill="#D1193E"/>
+                    <rect x="23" y="12" width="2" height="28" fill="#B51435"/>
+                    <circle cx="19" cy="27" r="2.2" fill="#FFC756"/>
+                    <circle cx="29" cy="27" r="2.2" fill="#FFC756"/>
                 </svg>
             </button>
             <button class="palette-tile" data-tool="ribbon" data-label="Ribbon" aria-label="Ribbon">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="6" y="18" width="36" height="16" rx="3" fill="#A81130"/>
+                    <rect x="6" y="18" width="36" height="16" rx="3" fill="#B51435"/>
                     <rect x="6" y="14" width="36" height="15" rx="3" fill="#D1193E"/>
                     <ellipse cx="18" cy="21" rx="6" ry="4" fill="#FFFFFF"/>
                     <ellipse cx="30" cy="21" rx="6" ry="4" fill="#FFFFFF"/>
@@ -174,9 +187,13 @@
             </button>
             <button class="palette-tile" data-tool="block" data-label="Block" aria-label="Block">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="10" y="14" width="28" height="26" rx="4" fill="#BA919B"/>
-                    <rect x="10" y="10" width="28" height="24" rx="4" fill="#D6B6BE"/>
-                    <path d="M18 14 L25 22 L30 17 L26 24 L21 31" stroke="#8C656E" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                    <rect x="10" y="14" width="28" height="26" rx="4" fill="#A38B91"/>
+                    <rect x="10" y="10" width="28" height="24" rx="4" fill="#C7B0B5"/>
+                    <circle cx="17" cy="17" r="1.6" fill="#7D666C"/>
+                    <circle cx="28" cy="15" r="1.4" fill="#FAE8EC"/>
+                    <circle cx="22" cy="24" r="1.8" fill="#7D666C"/>
+                    <circle cx="31" cy="27" r="1.5" fill="#FAE8EC"/>
+                    <circle cx="16" cy="33" r="1.6" fill="#7D666C"/>
                 </svg>
             </button>
             <button class="palette-tile" data-tool="spawn" data-label="Spawn" aria-label="Spawn">
@@ -189,6 +206,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="script.js?v=6"></script>
+    <script src="script.js?v=29"></script>
 </body>
 </html>
