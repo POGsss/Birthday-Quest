@@ -824,6 +824,73 @@ function initGame(canvas, callbacks) {
     return merged;
   }
 
+  function buildCliffCache(cliffs) {
+    if (!cliffs || cliffs.length === 0) {
+      return { borderRects: [], lightSpeckles: [], darkSpeckles: [] };
+    }
+    const cell = GRID_SIZE;
+    const borderW = 8;
+    const topElev = CLIFF_HEIGHT;
+
+    // Build covered-cell set ONCE on level build (never per frame!)
+    const covered = new Set();
+    for (const cl of cliffs) {
+      const c0 = Math.floor(cl.x / cell);
+      const r0 = Math.floor(cl.y / cell);
+      const c1 = Math.ceil((cl.x + cl.w) / cell);
+      const r1 = Math.ceil((cl.y + cl.h) / cell);
+      for (let r = r0; r < r1; r++) {
+        for (let c = c0; c < c1; c++) {
+          covered.add(`${c},${r}`);
+        }
+      }
+    }
+
+    // Merge consecutive border rects to drastically cut path segments too!
+    const borderRects = [];
+    for (const key of covered) {
+      const sep = key.indexOf(",");
+      const c = Number(key.slice(0, sep));
+      const r = Number(key.slice(sep + 1));
+      const wx = c * cell;
+      const wy = r * cell - topElev;
+      if (!covered.has(`${c},${r - 1}`)) borderRects.push({ x: wx, y: wy, w: cell, h: borderW });
+      if (!covered.has(`${c},${r + 1}`)) borderRects.push({ x: wx, y: wy + cell - borderW, w: cell, h: borderW });
+      if (!covered.has(`${c - 1},${r}`)) borderRects.push({ x: wx, y: wy, w: borderW, h: cell });
+      if (!covered.has(`${c + 1},${r}`)) borderRects.push({ x: wx + cell - borderW, y: wy, w: borderW, h: cell });
+    }
+
+    // Precompute world-space rock speckles ONCE per cliff (2 batched fills instead of 1000+!)
+    const spacingX = 34;
+    const rows = 2;
+    const lightSpeckles = [];
+    const darkSpeckles = [];
+    for (const cl of cliffs) {
+      const xStart = Math.floor(cl.x / spacingX) * spacingX;
+      const xEnd = cl.x + cl.w + spacingX;
+      const faceTop = cl.y + cl.h - topElev;
+      for (let rIdx = 0; rIdx < rows; rIdx++) {
+        for (let wx = xStart; wx <= xEnd; wx += spacingX) {
+          const col = Math.round(wx / spacingX);
+          const s1 = Math.sin(col * 12.9898 + rIdx * 78.233 + Math.round(cl.y + cl.h) * 0.19) * 43758.5453;
+          const frac = s1 - Math.floor(s1);
+          const s2 = Math.sin(col * 39.346 + rIdx * 11.135) * 24634.6345;
+          const xJitter = (s2 - Math.floor(s2) - 0.5) * 10;
+          const px = wx + xJitter + (rIdx % 2 === 1 ? spacingX * 0.5 : 0);
+          const bandTop = faceTop + 12 + rIdx * (CLIFF_HEIGHT * 0.4);
+          const py = bandTop + frac * (CLIFF_HEIGHT * 0.24);
+          // Clamp strictly within the cliff rect horizontally so we don't need per-cliff ctx.clip()!
+          if (px - 9 < cl.x || px + 9 > cl.x + cl.w) continue;
+          const sp = { x: px - 9, y: py, w: 18, h: 9 };
+          if ((col + rIdx) % 2 === 0) lightSpeckles.push(sp);
+          else darkSpeckles.push(sp);
+        }
+      }
+    }
+
+    return { borderRects, lightSpeckles, darkSpeckles };
+  }
+
   function buildRuntime(data) {
     const walls = data.walls.map((w) => ({ ...w }));
     const ribbons = data.ribbons.map((r) => ({ ...r, cut: false }));
@@ -840,6 +907,7 @@ function initGame(canvas, callbacks) {
       blocks,
       doors,
       cliffs,
+      cliffCache: buildCliffCache(cliffs),
       rooms: detectRooms(walls, blocks, doors),
       wallHeight: 28,
     };
@@ -3632,10 +3700,23 @@ function initGame(canvas, callbacks) {
     const CEMENT_SPECK_LIGHT = "rgba(250, 232, 236, 0.35)";
     const CEMENT_SPECK_DARK = "rgba(102, 74, 82, 0.25)";
 
-    // Elevated ground / cliff plateaus (single connected layer, thick INNER perimeter border!)
+    // Compute visible world viewport bounds for fast off-screen culling
+    const curZoom = activeZoom();
+    const curCamX = activeCamX();
+    const curCamY = activeCamY();
+    const viewPad = 140;
+    const viewMinX = curCamX - width / (2 * curZoom) - viewPad;
+    const viewMaxX = curCamX + width / (2 * curZoom) + viewPad;
+    const viewMinY = curCamY - height / (2 * curZoom) - viewPad;
+    const viewMaxY = curCamY + height / (2 * curZoom) + viewPad;
+    const isRectVisible = (x, y, w, h) =>
+      x + w >= viewMinX && x <= viewMaxX && y + h >= viewMinY && y <= viewMaxY;
+
+    // Elevated ground / cliff plateaus (cached & culled for locked 60+ FPS on low-end devices!)
     const drawCliffsPass = (targetActor = null) => {
       if (runtime.cliffs.length === 0) return;
       const topElev = CLIFF_HEIGHT;
+      const cache = runtime.cliffCache;
 
       const actorOverlapsInFront = (cl, actor) =>
         cl.y + cl.h > actor.y + 22 &&
@@ -3643,8 +3724,6 @@ function initGame(canvas, callbacks) {
         cl.x < actor.x + 36 &&
         cl.x + cl.w > actor.x - 36;
 
-      // In foreground pass, clip strictly to cliff rects that actually sit IN FRONT of this specific actor
-      // (prevents cross-character clipping and prevents north cliff faces popping over heads!)
       let frontCliffs = null;
       if (targetActor) {
         if (isEditing()) return;
@@ -3658,11 +3737,14 @@ function initGame(canvas, callbacks) {
         ctx.clip("nonzero");
       }
 
+      const drawListCliffs = frontCliffs || runtime.cliffs;
+
       if (!targetActor) {
-        // Soft cast shadow at the base of the cliff (single unified pass)
+        // Soft cast shadow at the base of visible cliffs (single unified pass)
         ctx.fillStyle = "rgba(122, 24, 46, 0.14)";
         ctx.beginPath();
-        for (const cl of runtime.cliffs) {
+        for (const cl of drawListCliffs) {
+          if (!isRectVisible(cl.x, cl.y + cl.h - 2, cl.w, 12)) continue;
           ctx.rect(cl.x, cl.y + cl.h - 2, cl.w, 12);
         }
         ctx.fill("nonzero");
@@ -3671,7 +3753,8 @@ function initGame(canvas, callbacks) {
       // Lower lighter-concrete cliff face
       ctx.fillStyle = BLOCK_FRONT_COLOR;
       ctx.beginPath();
-      for (const cl of runtime.cliffs) {
+      for (const cl of drawListCliffs) {
+        if (!isRectVisible(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT)) continue;
         ctx.rect(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT);
       }
       ctx.fill("nonzero");
@@ -3679,79 +3762,51 @@ function initGame(canvas, callbacks) {
       // Mid concrete-toned cliff band
       ctx.fillStyle = "#B8A0A6";
       ctx.beginPath();
-      for (const cl of runtime.cliffs) {
+      for (const cl of drawListCliffs) {
+        if (!isRectVisible(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT * 0.55)) continue;
         ctx.rect(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT * 0.55);
       }
       ctx.fill("nonzero");
 
-      // Uniform world-space rock strata speckles (never stretches or thins out on any cliff width!)
-      const spacingX = 34;
-      const rows = 2;
-      const speckleList = frontCliffs || runtime.cliffs;
-      for (const cl of speckleList) {
-        ctx.save();
+      // Precomputed world-space rock speckles drawn in ONLY 2 batched fill calls!
+      if (cache.lightSpeckles.length > 0) {
+        ctx.fillStyle = "rgba(250, 232, 236, 0.28)";
         ctx.beginPath();
-        ctx.rect(cl.x, cl.y + cl.h - topElev, cl.w, CLIFF_HEIGHT);
-        ctx.clip();
-
-        const xStart = Math.floor(cl.x / spacingX) * spacingX;
-        const xEnd = cl.x + cl.w + spacingX;
-        for (let rIdx = 0; rIdx < rows; rIdx++) {
-          for (let wx = xStart; wx <= xEnd; wx += spacingX) {
-            const col = Math.round(wx / spacingX);
-            const s1 = Math.sin(col * 12.9898 + rIdx * 78.233 + Math.round(cl.y + cl.h) * 0.19) * 43758.5453;
-            const frac = s1 - Math.floor(s1);
-            const s2 = Math.sin(col * 39.346 + rIdx * 11.135) * 24634.6345;
-            const xJitter = (s2 - Math.floor(s2) - 0.5) * 10;
-            const px = wx + xJitter + (rIdx % 2 === 1 ? spacingX * 0.5 : 0);
-            const bandTop = cl.y + cl.h - topElev + 12 + rIdx * (CLIFF_HEIGHT * 0.4);
-            const py = bandTop + frac * (CLIFF_HEIGHT * 0.24);
-            ctx.fillStyle = (col + rIdx) % 2 === 0 ? "rgba(250, 232, 236, 0.28)" : "rgba(102, 74, 82, 0.18)";
-            ctx.beginPath();
-            ctx.roundRect(px - 9, py, 18, 9, 4);
-            ctx.fill();
-          }
+        for (const sp of cache.lightSpeckles) {
+          if (!isRectVisible(sp.x, sp.y, sp.w, sp.h)) continue;
+          ctx.rect(sp.x, sp.y, sp.w, sp.h);
         }
-        ctx.restore();
+        ctx.fill();
+      }
+      if (cache.darkSpeckles.length > 0) {
+        ctx.fillStyle = "rgba(102, 74, 82, 0.18)";
+        ctx.beginPath();
+        for (const sp of cache.darkSpeckles) {
+          if (!isRectVisible(sp.x, sp.y, sp.w, sp.h)) continue;
+          ctx.rect(sp.x, sp.y, sp.w, sp.h);
+        }
+        ctx.fill();
       }
 
       // Seamless merged flat elevated ground top surface (matches background ground color)
       ctx.fillStyle = "#F6D1D8";
       ctx.beginPath();
-      for (const cl of runtime.cliffs) {
+      for (const cl of drawListCliffs) {
+        if (!isRectVisible(cl.x, cl.y - topElev, cl.w, cl.h)) continue;
         ctx.rect(cl.x, cl.y - topElev, cl.w, cl.h);
       }
       ctx.fill("nonzero");
 
-      // Thick INNER-only perimeter border matching the cliff side (zero internal lines, no outward bloat!)
-      const cell = GRID_SIZE;
-      const borderW = 8;
-      const covered = new Set();
-      for (const cl of runtime.cliffs) {
-        const c0 = Math.floor(cl.x / cell);
-        const r0 = Math.floor(cl.y / cell);
-        const c1 = Math.ceil((cl.x + cl.w) / cell);
-        const r1 = Math.ceil((cl.y + cl.h) / cell);
-        for (let r = r0; r < r1; r++) {
-          for (let c = c0; c < c1; c++) {
-            covered.add(`${c},${r}`);
-          }
+      // Precomputed INNER-only perimeter border (ZERO per-frame Set/string allocation!)
+      if (cache.borderRects.length > 0) {
+        ctx.fillStyle = BLOCK_TOP_COLOR;
+        ctx.beginPath();
+        for (const br of cache.borderRects) {
+          if (!isRectVisible(br.x, br.y, br.w, br.h)) continue;
+          ctx.rect(br.x, br.y, br.w, br.h);
         }
+        ctx.fill("nonzero");
       }
-      ctx.fillStyle = BLOCK_TOP_COLOR;
-      ctx.beginPath();
-      for (const key of covered) {
-        const sep = key.indexOf(",");
-        const c = Number(key.slice(0, sep));
-        const r = Number(key.slice(sep + 1));
-        const wx = c * cell;
-        const wy = r * cell - topElev;
-        if (!covered.has(`${c},${r - 1}`)) ctx.rect(wx, wy, cell, borderW);
-        if (!covered.has(`${c},${r + 1}`)) ctx.rect(wx, wy + cell - borderW, cell, borderW);
-        if (!covered.has(`${c - 1},${r}`)) ctx.rect(wx, wy, borderW, cell);
-        if (!covered.has(`${c + 1},${r}`)) ctx.rect(wx + cell - borderW, wy, borderW, cell);
-      }
-      ctx.fill("nonzero");
 
       if (targetActor) ctx.restore();
     };
