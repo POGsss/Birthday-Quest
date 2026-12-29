@@ -64,19 +64,58 @@ const SCENES_STORAGE_KEY = "birthday23_scenes_v1";
 
 const DEFAULT_LEVEL = {
   spawn: { x: 0, y: 0 },
-  boxes: [
-    { id: "gift_scissors", x: 180, y: -120, itemId: "scissors" },
-    { id: "gift_flashlight", x: -180, y: -120, itemId: "flashlight" },
-    { id: "gift_hammer", x: -180, y: 140, itemId: "hammer" },
-    { id: "gift_key", x: 180, y: 140, itemId: "key" },
-  ],
+  boxes: [],
   notes: [],
-  walls: [],
+  walls: [
+    { id: "wall_my8h43mp_yuhp", x: -1500, y: -1000, w: 400, h: 20 },
+    { id: "wall_my8h43mp_zuok", x: -1500, y: -980, w: 20, h: 580 },
+    { id: "wall_my8h43mp_gmbm", x: -820, y: -880, w: 20, h: 280 },
+    { id: "wall_my8h43mp_h92q", x: -1120, y: -620, w: 300, h: 20 },
+    { id: "wall_my8h43mp_tfmu", x: -1120, y: -900, w: 320, h: 20 },
+    { id: "wall_my8h43mp_qoz3", x: -1120, y: -980, w: 20, h: 80 },
+    { id: "wall_my8h43mp_j5dg", x: -1120, y: -700, w: 20, h: 300 },
+    { id: "wall_my8h43mp_oiuz", x: -1120, y: -880, w: 20, h: 80 },
+    { id: "wall_my8h43mp_uhl2", x: -1300, y: -420, w: 180, h: 20 },
+    { id: "wall_my8h43mp_a99h", x: -1480, y: -420, w: 80, h: 20 },
+  ],
   crates: [],
   ribbons: [],
-  blocks: [],
-  doors: [],
-  cliffs: [],
+  blocks: [
+    { id: "block_my8h43mp_l1qq", x: -1120, y: -800, w: 20, h: 100 },
+  ],
+  doors: [
+    { id: "door_my8h43mp_weuj", x: -1400, y: -420, w: 100, h: 20 },
+  ],
+  cliffs: [
+    { id: "cliff_my8wjp60_r4u1", x: -3000, y: -2400, w: 6000, h: 900, level: 1 },
+    { id: "cliff_my8wl5mt_ep3b", x: 2000, y: -1500, w: 1000, h: 3000, level: 1 },
+    { id: "cliff_my8wrnv9_f4qq", x: -3000, y: -1500, w: 1000, h: 3000, level: 1 },
+    { id: "cliff_my8wuky4_ty2q", x: -3000, y: 1500, w: 6000, h: 900, level: 1 },
+    { id: "cliff_my8wyo8j_uxc7", x: -2000, y: -1500, w: 300, h: 100, level: 1 },
+    { id: "cliff_my8x3dk3_5ktn", x: -1400, y: -1500, w: 500, h: 100, level: 1 },
+    { id: "cliff_my8x3llx_ynac", x: -2000, y: -1400, w: 100, h: 100, level: 1 },
+    { id: "cliff_my8x40hk_uvtl", x: -1200, y: -1400, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8x4rnc_a84j", x: -400, y: -1500, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8x4zwl_5qkh", x: 600, y: -1500, w: 700, h: 100, level: 1 },
+    { id: "cliff_my8x5yyl_h8x8", x: 1000, y: -1400, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8x6a3j_d52h", x: 1800, y: -1500, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8x6mzf_oe11", x: -2000, y: -1100, w: 100, h: 300, level: 1 },
+    { id: "cliff_my8x71lt_szle", x: -2000, y: -300, w: 100, h: 700, level: 1 },
+    { id: "cliff_my8x7e6l_cjes", x: -1900, y: -100, w: 100, h: 400, level: 1 },
+    { id: "cliff_my8xargk_3bjm", x: -2000, y: 900, w: 100, h: 200, level: 1 },
+    { id: "cliff_my8xb5ag_3iw3", x: -2000, y: 1400, w: 100, h: 100, level: 1 },
+    { id: "cliff_my8xboef_da40", x: -1700, y: 1400, w: 300, h: 100, level: 1 },
+    { id: "cliff_my8xc3g8_lu4y", x: -1100, y: 1400, w: 900, h: 100, level: 1 },
+    { id: "cliff_my8xcbr2_4vx5", x: -600, y: 1300, w: 300, h: 100, level: 1 },
+    { id: "cliff_my8xcndd_fotn", x: 200, y: 1400, w: 400, h: 100, level: 1 },
+    { id: "cliff_my8xd3fg_bnhb", x: 1000, y: 1400, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8xddmk_zowv", x: 1500, y: 1400, w: 500, h: 100, level: 1 },
+    { id: "cliff_my8xdoff_odkb", x: 1600, y: 1300, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8xg7x2_zuc0", x: 1900, y: 700, w: 100, h: 300, level: 1 },
+    { id: "cliff_my8xgpf6_gcv2", x: 1900, y: -500, w: 100, h: 800, level: 1 },
+    { id: "cliff_my8xgzfy_uglp", x: 1800, y: -400, w: 100, h: 200, level: 1 },
+    { id: "cliff_my8xhcs7_pxnd", x: 1900, y: -1400, w: 100, h: 300, level: 1 },
+  ],
 };
 
 function sanitizeLevelData(raw) {
@@ -3737,7 +3776,9 @@ function initGame(canvas, callbacks) {
         ctx.clip("nonzero");
       }
 
-      const drawListCliffs = frontCliffs || runtime.cliffs;
+      // Always draw the full merged cliff union inside the foreground clip region
+      // so adjacent cliff tops always cleanly cover internal rock faces (zero z-fighting!)
+      const drawListCliffs = runtime.cliffs;
 
       if (!targetActor) {
         // Soft cast shadow at the base of visible cliffs (single unified pass)
