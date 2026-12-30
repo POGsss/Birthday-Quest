@@ -8,7 +8,7 @@
     <meta property="og:image" content="assets/favicon.svg" />
 
     <link rel="shortcut icon" type="image/x-icon" href="assets/icon.ico">
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=13">
     <title>23rd Birthday</title>
 </head>
 <body>
@@ -129,6 +129,7 @@
 
     <div class="editor-palette" id="editorPalette" aria-hidden="true">
         <div class="editor-palette-grid">
+            <!-- Row 1: Gifts -->
             <button class="palette-tile" data-tool="box_scissors" data-label="Scissors" aria-label="Scissors">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <rect x="8" y="18" width="32" height="22" rx="4" fill="#FFFFFF"/>
@@ -172,25 +173,19 @@
                     <circle cx="24" cy="29" r="2" fill="#A8740D"/>
                 </svg>
             </button>
-            <button class="palette-tile" data-tool="note" data-label="Note" aria-label="Note">
+            <button class="palette-tile" data-tool="box_master" data-label="Master Gift" aria-label="Master Gift">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="8" y="14" width="32" height="24" rx="5" fill="#FFFFFF"/>
-                    <circle cx="24" cy="26" r="5" fill="#FFC756"/>
+                    <rect x="6" y="18" width="36" height="23" rx="5" fill="#FFFFFF"/>
+                    <rect x="20" y="18" width="8" height="23" fill="#FFC756"/>
+                    <rect x="4" y="11" width="40" height="10" rx="4" fill="#D1193E"/>
+                    <rect x="20" y="11" width="8" height="10" fill="#FFC756"/>
+                    <ellipse cx="17" cy="9" rx="6" ry="3.8" fill="#FFC756"/>
+                    <ellipse cx="31" cy="9" rx="6" ry="3.8" fill="#FFC756"/>
+                    <circle cx="24" cy="9" r="3" fill="#D1193E"/>
                 </svg>
             </button>
-            <button class="palette-tile" data-tool="crate" data-label="Crate" aria-label="Crate">
-                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="8" y="12" width="32" height="28" rx="6" fill="#E5AD3D"/>
-                    <rect x="8" y="8" width="32" height="26" rx="6" fill="#FFC756"/>
-                    <rect x="13" y="13" width="22" height="14" rx="3" fill="#FFE19E"/>
-                </svg>
-            </button>
-            <button class="palette-tile" data-tool="wall" data-label="Wall" aria-label="Wall">
-                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="6" y="16" width="36" height="22" rx="4" fill="#E5B2BE"/>
-                    <rect x="6" y="11" width="36" height="20" rx="4" fill="#FAE8EC"/>
-                </svg>
-            </button>
+
+            <!-- Row 2: Doors, Barriers, Crate & Sign -->
             <button class="palette-tile" data-tool="door" data-label="Door" aria-label="Door">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <rect x="8" y="8" width="32" height="32" rx="5" fill="#B51435"/>
@@ -209,6 +204,47 @@
                     <circle cx="24" cy="21" r="3" fill="#FFC756"/>
                 </svg>
             </button>
+            <button class="palette-tile" data-tool="locked_door" data-label="Locked Door" aria-label="Locked Door">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="8" width="32" height="32" rx="5" fill="#D1982A"/>
+                    <rect x="12" y="12" width="24" height="28" rx="3" fill="#FFC756"/>
+                    <rect x="23" y="12" width="2" height="28" fill="#D1982A"/>
+                    <circle cx="24" cy="24" r="3.4" fill="#7A1E32"/>
+                    <rect x="22.6" y="25" width="2.8" height="5.5" rx="1" fill="#7A1E32"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="crate" data-label="Crate" aria-label="Crate">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="8" y="12" width="32" height="28" rx="6" fill="#E5AD3D"/>
+                    <rect x="8" y="8" width="32" height="26" rx="6" fill="#FFC756"/>
+                    <rect x="13" y="13" width="22" height="14" rx="3" fill="#FFE19E"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="note" data-label="Sign" aria-label="Sign">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="21" y="24" width="6" height="17" rx="2.5" fill="#B51435"/>
+                    <rect x="7" y="10" width="34" height="20" rx="5" fill="#D1193E"/>
+                    <rect x="10" y="13" width="28" height="14" rx="3" fill="#FAE8EC"/>
+                    <rect x="14" y="17" width="14" height="2.4" rx="1.2" fill="#7A1E32"/>
+                    <rect x="14" y="21.6" width="20" height="2.4" rx="1.2" fill="#7A1E32" opacity="0.7"/>
+                </svg>
+            </button>
+
+            <!-- Row 3: Terrain & Spawn -->
+            <button class="palette-tile" data-tool="cliff" data-label="Cliff" aria-label="Elevated Cliff">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="6" y="24" width="36" height="16" rx="3" fill="#8E747B"/>
+                    <rect x="6" y="20" width="36" height="12" rx="2" fill="#A38B91"/>
+                    <rect x="6" y="10" width="36" height="14" rx="4" fill="#F8DCE1"/>
+                    <rect x="6" y="22" width="36" height="3" fill="#C7B0B5"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="wall" data-label="Wall" aria-label="Wall">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="6" y="16" width="36" height="22" rx="4" fill="#E5B2BE"/>
+                    <rect x="6" y="11" width="36" height="20" rx="4" fill="#FFFFFF"/>
+                </svg>
+            </button>
             <button class="palette-tile" data-tool="block" data-label="Block" aria-label="Block">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <rect x="10" y="14" width="28" height="26" rx="4" fill="#A38B91"/>
@@ -220,24 +256,25 @@
                     <circle cx="16" cy="33" r="1.6" fill="#7D666C"/>
                 </svg>
             </button>
+            <button class="palette-tile" data-tool="pond" data-label="Pond" aria-label="Pond / Lake">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="5" y="10" width="38" height="28" rx="14" fill="#EFC4CF"/>
+                    <rect x="8" y="13" width="32" height="22" rx="11" fill="#F6CDD7"/>
+                    <rect x="11" y="16" width="26" height="16" rx="8" fill="#E7A3B5"/>
+                    <rect x="17" y="21" width="9" height="2.6" rx="1.3" fill="#FAE8EC"/>
+                    <rect x="24" y="26" width="7" height="2.2" rx="1.1" fill="#FAE8EC" opacity="0.8"/>
+                </svg>
+            </button>
             <button class="palette-tile" data-tool="spawn" data-label="Spawn" aria-label="Spawn">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <circle cx="24" cy="24" r="14" fill="none" stroke="#1E8E5A" stroke-width="3" stroke-dasharray="5 4"/>
                     <circle cx="24" cy="24" r="5" fill="#1E8E5A"/>
                 </svg>
             </button>
-            <button class="palette-tile" data-tool="cliff" data-label="Cliff" aria-label="Elevated Cliff">
-                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="6" y="24" width="36" height="16" rx="3" fill="#8E747B"/>
-                    <rect x="6" y="20" width="36" height="12" rx="2" fill="#A38B91"/>
-                    <rect x="6" y="10" width="36" height="14" rx="4" fill="#F8DCE1"/>
-                    <rect x="6" y="22" width="36" height="3" fill="#C7B0B5"/>
-                </svg>
-            </button>
         </div>
     </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="script.js?v=53"></script>
+    <script src="script.js?v=69"></script>
 </body>
 </html>

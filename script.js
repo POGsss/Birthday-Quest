@@ -3,6 +3,45 @@ if (window.lucide) {
 }
 
 // ============================================================================
+// CENTRAL BRAND THEME (reads directly from :root CSS variables in style.css!)
+// ============================================================================
+function loadBrandTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => {
+    const val = cs.getPropertyValue(name).trim();
+    return val || fallback;
+  };
+  return {
+    red: v("--brand-red", "#D1193E"),
+    redDark: v("--brand-red-dark", "#B51435"),
+    redDeep: v("--brand-red-deep", "#9E102E"),
+    bg: v("--brand-bg", "#F6D1D8"),
+    bgVoid: v("--brand-bg-void", "#E2C3CA"),
+    cream: v("--brand-cream", "#FAE8EC"),
+    yellow: v("--brand-yellow", "#FFC756"),
+    yellowDark: v("--brand-yellow-dark", "#E5AD3D"),
+    yellowDeep: v("--brand-yellow-deep", "#D1982A"),
+    white: v("--brand-white", "#FFFFFF"),
+    ink: v("--brand-ink", "#7A1E32"),
+    skin: v("--brand-skin", "#FDEBE4"),
+    skinBack: v("--brand-skin-back", "#EBD5CC"),
+    hair: v("--brand-hair", "#231C20"),
+    hairShade: v("--brand-hair-shade", "#171215"),
+    concrete: v("--brand-concrete", "#C7B0B5"),
+    concreteMid: v("--brand-concrete-mid", "#B8A0A6"),
+    concreteDark: v("--brand-concrete-dark", "#A38B91"),
+    wallFront: v("--brand-wall-front", "#E5B2BE"),
+    pondBank: v("--brand-pond-bank", "#EFC4CF"),
+    pondShallow: v("--brand-pond-shallow", "#F6CDD7"),
+    pondWater: v("--brand-pond-water", "#E7A3B5"),
+    giftBody: v("--brand-gift-body", "#EAE6E8"),
+    lightGlow: v("--brand-light-glow", "#FFF4CC"),
+    spawn: v("--brand-spawn", "#1E8E5A"),
+  };
+}
+const THEME = loadBrandTheme();
+
+// ============================================================================
 // EDITABLE COMPANION LINES, HINTS, ITEMS & DEFAULT LEVEL
 // ============================================================================
 const COMPANION_LINES = {
@@ -57,6 +96,10 @@ const ITEM_DETAILS = {
     title: "Golden Key",
     text: "You found the Golden Key! Hold onto it for something special.",
   },
+  master: {
+    title: "Master Gift",
+    text: "Happy 23rd Birthday! You found the final gift!",
+  },
 };
 
 const STORAGE_KEY = "birthday23_custom_level_v1";
@@ -64,58 +107,67 @@ const SCENES_STORAGE_KEY = "birthday23_scenes_v1";
 
 const DEFAULT_LEVEL = {
   spawn: { x: 0, y: 0 },
-  boxes: [],
+  boxes: [
+    { id: "gift_flashlight_my8z4kzp_isma", x: -1560, y: -1040, itemId: "flashlight" },
+  ],
   notes: [],
   walls: [
-    { id: "wall_my8h43mp_yuhp", x: -1500, y: -1000, w: 400, h: 20 },
-    { id: "wall_my8h43mp_zuok", x: -1500, y: -980, w: 20, h: 580 },
-    { id: "wall_my8h43mp_gmbm", x: -820, y: -880, w: 20, h: 280 },
-    { id: "wall_my8h43mp_h92q", x: -1120, y: -620, w: 300, h: 20 },
-    { id: "wall_my8h43mp_tfmu", x: -1120, y: -900, w: 320, h: 20 },
-    { id: "wall_my8h43mp_qoz3", x: -1120, y: -980, w: 20, h: 80 },
-    { id: "wall_my8h43mp_j5dg", x: -1120, y: -700, w: 20, h: 300 },
-    { id: "wall_my8h43mp_oiuz", x: -1120, y: -880, w: 20, h: 80 },
-    { id: "wall_my8h43mp_uhl2", x: -1300, y: -420, w: 180, h: 20 },
-    { id: "wall_my8h43mp_a99h", x: -1480, y: -420, w: 80, h: 20 },
+    { id: "wall_my8h43mp_yuhp", x: -2200, y: -1200, w: 400, h: 20 },
+    { id: "wall_my8h43mp_zuok", x: -2200, y: -1180, w: 20, h: 580 },
+    { id: "wall_my8h43mp_gmbm", x: -1520, y: -1080, w: 20, h: 280 },
+    { id: "wall_my8h43mp_h92q", x: -1820, y: -820, w: 300, h: 20 },
+    { id: "wall_my8h43mp_tfmu", x: -1820, y: -1100, w: 320, h: 20 },
+    { id: "wall_my8h43mp_qoz3", x: -1820, y: -1180, w: 20, h: 80 },
+    { id: "wall_my8h43mp_j5dg", x: -1820, y: -900, w: 20, h: 300 },
+    { id: "wall_my8h43mp_oiuz", x: -1820, y: -1080, w: 20, h: 80 },
+    { id: "wall_my8h43mp_uhl2", x: -2000, y: -620, w: 180, h: 20 },
+    { id: "wall_my8h43mp_a99h", x: -2180, y: -620, w: 80, h: 20 },
+    { id: "wall_my8z5eav_3h1o", x: -400, y: -320, w: 100, h: 20 },
+    { id: "wall_my8z5gsn_6hur", x: -600, y: -320, w: 100, h: 20 },
+    { id: "wall_my8z5n5c_sir0", x: -320, y: -700, w: 20, h: 400 },
+    { id: "wall_my8z5tby_drkt", x: -600, y: -700, w: 20, h: 400 },
+    { id: "wall_my8z5xsl_fwga", x: -580, y: -700, w: 260, h: 20 },
   ],
   crates: [],
   ribbons: [],
   blocks: [
-    { id: "block_my8h43mp_l1qq", x: -1120, y: -800, w: 20, h: 100 },
+    { id: "block_my8h43mp_l1qq", x: -1820, y: -1000, w: 20, h: 100 },
   ],
   doors: [
-    { id: "door_my8h43mp_weuj", x: -1400, y: -420, w: 100, h: 20 },
+    { id: "door_my8h43mp_weuj", x: -2100, y: -620, w: 100, h: 20 },
+    { id: "door_my8z6979_rdvl", x: -500, y: -320, w: 100, h: 20 },
   ],
   cliffs: [
-    { id: "cliff_my8wjp60_r4u1", x: -3000, y: -2400, w: 6000, h: 900, level: 1 },
-    { id: "cliff_my8wl5mt_ep3b", x: 2000, y: -1500, w: 1000, h: 3000, level: 1 },
-    { id: "cliff_my8wrnv9_f4qq", x: -3000, y: -1500, w: 1000, h: 3000, level: 1 },
-    { id: "cliff_my8wuky4_ty2q", x: -3000, y: 1500, w: 6000, h: 900, level: 1 },
-    { id: "cliff_my8wyo8j_uxc7", x: -2000, y: -1500, w: 300, h: 100, level: 1 },
+    { id: "cliff_my8wjp60_r4u1", x: -3600, y: -2400, w: 7200, h: 900, level: 1 },
+    { id: "cliff_my8wl5mt_ep3b", x: 2600, y: -1500, w: 1000, h: 3000, level: 1 },
+    { id: "cliff_my8wrnv9_f4qq", x: -3600, y: -1500, w: 1000, h: 3000, level: 1 },
+    { id: "cliff_my8wuky4_ty2q", x: -3600, y: 1500, w: 7200, h: 900, level: 1 },
+    { id: "cliff_my8wyo8j_uxc7", x: -2600, y: -1500, w: 300, h: 100, level: 1 },
     { id: "cliff_my8x3dk3_5ktn", x: -1400, y: -1500, w: 500, h: 100, level: 1 },
-    { id: "cliff_my8x3llx_ynac", x: -2000, y: -1400, w: 100, h: 100, level: 1 },
+    { id: "cliff_my8x3llx_ynac", x: -2600, y: -1400, w: 100, h: 100, level: 1 },
     { id: "cliff_my8x40hk_uvtl", x: -1200, y: -1400, w: 200, h: 100, level: 1 },
     { id: "cliff_my8x4rnc_a84j", x: -400, y: -1500, w: 200, h: 100, level: 1 },
     { id: "cliff_my8x4zwl_5qkh", x: 600, y: -1500, w: 700, h: 100, level: 1 },
     { id: "cliff_my8x5yyl_h8x8", x: 1000, y: -1400, w: 200, h: 100, level: 1 },
-    { id: "cliff_my8x6a3j_d52h", x: 1800, y: -1500, w: 200, h: 100, level: 1 },
-    { id: "cliff_my8x6mzf_oe11", x: -2000, y: -1100, w: 100, h: 300, level: 1 },
-    { id: "cliff_my8x71lt_szle", x: -2000, y: -300, w: 100, h: 700, level: 1 },
-    { id: "cliff_my8x7e6l_cjes", x: -1900, y: -100, w: 100, h: 400, level: 1 },
-    { id: "cliff_my8xargk_3bjm", x: -2000, y: 900, w: 100, h: 200, level: 1 },
-    { id: "cliff_my8xb5ag_3iw3", x: -2000, y: 1400, w: 100, h: 100, level: 1 },
-    { id: "cliff_my8xboef_da40", x: -1700, y: 1400, w: 300, h: 100, level: 1 },
+    { id: "cliff_my8x6a3j_d52h", x: 1900, y: -1500, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8x6mzf_oe11", x: -2600, y: -1100, w: 100, h: 300, level: 1 },
+    { id: "cliff_my8x71lt_szle", x: -2600, y: -300, w: 100, h: 700, level: 1 },
+    { id: "cliff_my8x7e6l_cjes", x: -2500, y: -100, w: 100, h: 400, level: 1 },
+    { id: "cliff_my8xargk_3bjm", x: -2600, y: 900, w: 100, h: 200, level: 1 },
+    { id: "cliff_my8xb5ag_3iw3", x: -2420, y: 1400, w: 100, h: 100, level: 1 },
+    { id: "cliff_my8xboef_da40", x: -1900, y: 1400, w: 300, h: 100, level: 1 },
     { id: "cliff_my8xc3g8_lu4y", x: -1100, y: 1400, w: 900, h: 100, level: 1 },
     { id: "cliff_my8xcbr2_4vx5", x: -600, y: 1300, w: 300, h: 100, level: 1 },
     { id: "cliff_my8xcndd_fotn", x: 200, y: 1400, w: 400, h: 100, level: 1 },
     { id: "cliff_my8xd3fg_bnhb", x: 1000, y: 1400, w: 200, h: 100, level: 1 },
-    { id: "cliff_my8xddmk_zowv", x: 1500, y: 1400, w: 500, h: 100, level: 1 },
-    { id: "cliff_my8xdoff_odkb", x: 1600, y: 1300, w: 200, h: 100, level: 1 },
-    { id: "cliff_my8xg7x2_zuc0", x: 1900, y: 700, w: 100, h: 300, level: 1 },
-    { id: "cliff_my8xgpf6_gcv2", x: 1900, y: -500, w: 100, h: 800, level: 1 },
-    { id: "cliff_my8xgzfy_uglp", x: 1800, y: -400, w: 100, h: 200, level: 1 },
-    { id: "cliff_my8xhcs7_pxnd", x: 1900, y: -1400, w: 100, h: 300, level: 1 },
+    { id: "cliff_my8xddmk_zowv", x: 2100, y: 1400, w: 500, h: 100, level: 1 },
+    { id: "cliff_my8xdoff_odkb", x: 2200, y: 1300, w: 200, h: 100, level: 1 },
+    { id: "cliff_my8xg7x2_zuc0", x: 2500, y: 700, w: 100, h: 300, level: 1 },
+    { id: "cliff_my8xgpf6_gcv2", x: 2500, y: -500, w: 100, h: 800, level: 1 },
+    { id: "cliff_my8xgzfy_uglp", x: 2400, y: -400, w: 100, h: 200, level: 1 },
+    { id: "cliff_my8xhcs7_pxnd", x: 2500, y: -1500, w: 100, h: 300, level: 1 },
   ],
+  ponds: [],
 };
 
 function sanitizeLevelData(raw) {
@@ -175,6 +227,7 @@ function sanitizeLevelData(raw) {
       y: num(d.y, 0),
       w: posNum(d.w, 40),
       h: posNum(d.h, 20),
+      locked: Boolean(d.locked),
     })),
     cliffs: arr(raw && raw.cliffs).map((c, i) => ({
       id: typeof c.id === "string" && c.id ? c.id : `cliff_${i}_${Date.now()}`,
@@ -183,6 +236,13 @@ function sanitizeLevelData(raw) {
       w: posNum(c.w, 60),
       h: posNum(c.h, 60),
       level: Math.max(1, Math.floor(num(c.level, 1))),
+    })),
+    ponds: arr(raw && raw.ponds).map((p, i) => ({
+      id: typeof p.id === "string" && p.id ? p.id : `pond_${i}_${Date.now()}`,
+      x: num(p.x, 0),
+      y: num(p.y, 0),
+      w: posNum(p.w, 120),
+      h: posNum(p.h, 100),
     })),
   };
 }
@@ -513,6 +573,11 @@ document.addEventListener("DOMContentLoaded", () => {
           setPaused(!gameController.isPaused());
         },
         onCollectItem: (itemId, totalBoxes) => {
+          if (itemId === "master") {
+            const info = ITEM_DETAILS.master;
+            if (info) showDialog(info.title, info.text);
+            return;
+          }
           if (!itemId || !buttonItem[itemId]) return;
           collectedItems.add(itemId);
           buttonItem[itemId].classList.add("show");
@@ -865,11 +930,20 @@ function initGame(canvas, callbacks) {
 
   function buildCliffCache(cliffs) {
     if (!cliffs || cliffs.length === 0) {
-      return { borderRects: [], lightSpeckles: [], darkSpeckles: [] };
+      return { borderRects: [], lightSpeckles: [], darkSpeckles: [], bounds: null };
     }
     const cell = GRID_SIZE;
     const borderW = 8;
     const topElev = CLIFF_HEIGHT;
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const cl of cliffs) {
+      if (cl.x < minX) minX = cl.x;
+      if (cl.y - topElev < minY) minY = cl.y - topElev;
+      if (cl.x + cl.w > maxX) maxX = cl.x + cl.w;
+      if (cl.y + cl.h > maxY) maxY = cl.y + cl.h;
+    }
+    const bounds = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 
     // Build covered-cell set ONCE on level build (never per frame!)
     const covered = new Set();
@@ -927,15 +1001,90 @@ function initGame(canvas, callbacks) {
       }
     }
 
-    return { borderRects, lightSpeckles, darkSpeckles };
+    return { borderRects, lightSpeckles, darkSpeckles, bounds };
+  }
+
+  function buildPondCache(ponds) {
+    if (!ponds || ponds.length === 0) {
+      return { ripples: [], fillets: [] };
+    }
+    const ripples = [];
+    const spacingX = 56;
+    const spacingY = 44;
+    for (const p of ponds) {
+      const x0 = Math.floor((p.x + 18) / spacingX) * spacingX;
+      const y0 = Math.floor((p.y + 16) / spacingY) * spacingY;
+      for (let wy = y0; wy <= p.y + p.h - 16; wy += spacingY) {
+        for (let wx = x0; wx <= p.x + p.w - 18; wx += spacingX) {
+          const cx = Math.round(wx / spacingX);
+          const cy = Math.round(wy / spacingY);
+          const h1 = Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453;
+          const f1 = h1 - Math.floor(h1);
+          const h2 = Math.sin(cx * 41.123 + cy * 19.71) * 24634.6345;
+          const f2 = h2 - Math.floor(h2);
+          const sx = wx + (f1 - 0.5) * 24;
+          const sy = wy + (f2 - 0.5) * 18;
+          if (sx < p.x + 12 || sx > p.x + p.w - 12 || sy < p.y + 10 || sy > p.y + p.h - 10) continue;
+          ripples.push({
+            x: sx,
+            y: sy,
+            phase: f1 * Math.PI * 2,
+            speed: 0.3 + f2 * 0.22,
+            maxR: 13 + f1 * 12,
+          });
+        }
+      }
+    }
+
+    // Detect inner concave (L-junction) corners so they render with a smooth reverse radius!
+    const cell = GRID_SIZE;
+    const covered = new Set();
+    for (const p of ponds) {
+      const c0 = Math.floor(p.x / cell);
+      const r0 = Math.floor(p.y / cell);
+      const c1 = Math.ceil((p.x + p.w) / cell);
+      const r1 = Math.ceil((p.y + p.h) / cell);
+      for (let r = r0; r < r1; r++) {
+        for (let c = c0; c < c1; c++) {
+          covered.add(`${c},${r}`);
+        }
+      }
+    }
+    const fillets = [];
+    for (const p of ponds) {
+      const c0 = Math.floor(p.x / cell) - 1;
+      const r0 = Math.floor(p.y / cell) - 1;
+      const c1 = Math.ceil((p.x + p.w) / cell) + 1;
+      const r1 = Math.ceil((p.y + p.h) / cell) + 1;
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const key = `${c},${r}`;
+          if (covered.has(key)) continue;
+          const n = covered.has(`${c},${r - 1}`);
+          const s = covered.has(`${c},${r + 1}`);
+          const w = covered.has(`${c - 1},${r}`);
+          const e = covered.has(`${c + 1},${r}`);
+          const wx = c * cell;
+          const wy = r * cell;
+          // Push concave corner fillets (corner vertex x/y + outward arc center direction)
+          if (n && w && !s && !e) fillets.push({ kind: "nw", x: wx, y: wy });
+          if (n && e && !s && !w) fillets.push({ kind: "ne", x: wx + cell, y: wy });
+          if (s && w && !n && !e) fillets.push({ kind: "sw", x: wx, y: wy + cell });
+          if (s && e && !n && !w) fillets.push({ kind: "se", x: wx + cell, y: wy + cell });
+        }
+      }
+    }
+
+    return { ripples, fillets };
   }
 
   function buildRuntime(data) {
     const walls = data.walls.map((w) => ({ ...w }));
     const ribbons = data.ribbons.map((r) => ({ ...r, cut: false }));
     const blocks = data.blocks.map((b) => ({ ...b, broken: false }));
-    const doors = (data.doors || []).map((d) => ({ ...d, openAmt: 0 }));
+    const doors = (data.doors || []).map((d) => ({ ...d, locked: Boolean(d.locked), openAmt: 0 }));
     const cliffs = (data.cliffs || []).map((c) => ({ ...c }));
+    const ponds = (data.ponds || []).map((p) => ({ ...p }));
     return {
       spawn: { x: data.spawn.x, y: data.spawn.y },
       boxes: data.boxes.map((b) => ({ ...b, opened: false, pop: 0 })),
@@ -946,7 +1095,9 @@ function initGame(canvas, callbacks) {
       blocks,
       doors,
       cliffs,
+      ponds,
       cliffCache: buildCliffCache(cliffs),
+      pondCache: buildPondCache(ponds),
       rooms: detectRooms(walls, blocks, doors),
       wallHeight: 28,
     };
@@ -965,7 +1116,8 @@ function initGame(canvas, callbacks) {
       levelData.ribbons.length +
       levelData.blocks.length +
       levelData.doors.length +
-      levelData.cliffs.length
+      levelData.cliffs.length +
+      levelData.ponds.length
     );
   }
 
@@ -1024,6 +1176,13 @@ function initGame(canvas, callbacks) {
   const keys = new Set();
   let paused = false;
 
+  // 2-second long-press gift pickup state
+  const GIFT_HOLD_DURATION = 2.0;
+  let giftHold = null; // { box, progress }
+
+  // Active timing skill check state (hammer | scissors | key)
+  let skillCheck = null;
+
   // Offscreen canvas for reference-style flashlight darkness + cone cutout
   const lightCanvas = document.createElement("canvas");
   const lightCtx = lightCanvas.getContext("2d");
@@ -1040,7 +1199,7 @@ function initGame(canvas, callbacks) {
   let dragAction = null; // pan | move | draw | marquee | resize
   let hoverHandleCursor = null;
 
-  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff"]);
+  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff", "pond"]);
 
   function getSelectionResizeBox() {
     if (selectedRefs.length === 0) return null;
@@ -1363,6 +1522,7 @@ function initGame(canvas, callbacks) {
     if (kind === "block") return levelData.blocks;
     if (kind === "door") return levelData.doors;
     if (kind === "cliff") return levelData.cliffs;
+    if (kind === "pond") return levelData.ponds;
     return null;
   }
 
@@ -1399,6 +1559,7 @@ function initGame(canvas, callbacks) {
     for (const r of levelData.ribbons) check("ribbon", r.id, r);
     for (const d of levelData.doors) check("door", d.id, d);
     for (const cl of levelData.cliffs) check("cliff", cl.id, cl);
+    for (const pd of levelData.ponds) check("pond", pd.id, pd);
     for (const c of levelData.crates) check("crate", c.id, c);
     for (const bx of levelData.boxes) check("box", bx.id, bx);
     for (const n of levelData.notes) check("note", n.id, n);
@@ -1458,6 +1619,13 @@ function initGame(canvas, callbacks) {
       const cl = levelData.cliffs[i];
       if (wx >= cl.x && wx <= cl.x + cl.w && wy >= cl.y && wy <= cl.y + cl.h) {
         return { kind: "cliff", id: cl.id, obj: cl };
+      }
+    }
+    // Check ponds / lakes
+    for (let i = levelData.ponds.length - 1; i >= 0; i--) {
+      const pd = levelData.ponds[i];
+      if (wx >= pd.x && wx <= pd.x + pd.w && wy >= pd.y && wy <= pd.y + pd.h) {
+        return { kind: "pond", id: pd.id, obj: pd };
       }
     }
     // Spawn marker
@@ -1647,6 +1815,7 @@ function initGame(canvas, callbacks) {
       };
       for (const w of scData.walls) expand(w.x, w.y, w.w, w.h);
       for (const cl of scData.cliffs || []) expand(cl.x, cl.y, cl.w, cl.h);
+      for (const pd of scData.ponds || []) expand(pd.x, pd.y, pd.w, pd.h);
       for (const b of scData.blocks) expand(b.x, b.y, b.w, b.h);
       for (const r of scData.ribbons) expand(r.x, r.y, r.w, r.h);
       for (const d of scData.doors || []) expand(d.x, d.y, d.w, d.h);
@@ -1663,6 +1832,12 @@ function initGame(canvas, callbacks) {
       const tx = (x) => (x - cx) * scale + tw / 2;
       const ty = (y) => (y - cy) * scale + th / 2;
 
+      tctx.fillStyle = "#D9849A";
+      for (const pd of scData.ponds || []) {
+        tctx.beginPath();
+        tctx.roundRect(tx(pd.x), ty(pd.y), Math.max(4, pd.w * scale), Math.max(4, pd.h * scale), 6);
+        tctx.fill();
+      }
       tctx.fillStyle = "#A38B91";
       for (const cl of scData.cliffs || []) {
         tctx.fillRect(tx(cl.x), ty(cl.y), Math.max(2, cl.w * scale), Math.max(2, cl.h * scale));
@@ -2057,13 +2232,214 @@ function initGame(canvas, callbacks) {
     }
   }
 
+  function normalizeAngle(a) {
+    let r = a % (Math.PI * 2);
+    if (r < 0) r += Math.PI * 2;
+    return r;
+  }
+
+  function angleInArc(angle, center, halfSpan) {
+    const diff = Math.abs(shortestAngleDelta(center, angle));
+    return diff <= halfSpan;
+  }
+
+  function openHammerCheck(block) {
+    keys.clear();
+    giftHold = null;
+    // 2 separate semi-circle arcs (left & right). Dial oscillates up & down on active side,
+    // jumping back and forth between halves after each successful hit!
+    const gap = 0.2;
+    const leftMin = Math.PI / 2 + gap;
+    const leftMax = Math.PI * 1.5 - gap;
+    const rightMin = -Math.PI / 2 + gap;
+    const rightMax = Math.PI / 2 - gap;
+    skillCheck = {
+      type: "hammer",
+      target: block,
+      side: 0, // 0 = left semi-circle, 1 = right semi-circle
+      t: 0.15, // normalized position [0..1] along active arc
+      dir: 1,
+      speed: 1.05, // normalized arc lengths per second
+      hits: 0,
+      needed: 3,
+      leftArc: { min: leftMin, max: leftMax, markT: 0.35 + Math.random() * 0.3 },
+      rightArc: { min: rightMin, max: rightMax, markT: 0.35 + Math.random() * 0.3 },
+      markHalfT: 0.14,
+      angle: leftMin + (leftMax - leftMin) * 0.15,
+      flash: 0,
+      bounce: 0,
+      sparks: [],
+      btnLabel: "Smash",
+    };
+  }
+
+  function openScissorsCheck(ribbon) {
+    keys.clear();
+    giftHold = null;
+    skillCheck = {
+      type: "scissors",
+      target: ribbon,
+      angle: Math.PI / 2,
+      dir: 1,
+      speed: 2.35,
+      hits: 0,
+      needed: 3,
+      targetAngle: -Math.PI / 2,
+      targetHalf: 0.34,
+      flash: 0,
+      bounce: 0,
+      sparks: [],
+      btnLabel: "Cut",
+    };
+  }
+
+  function findNearestLockedDoor() {
+    let best = null;
+    let bestDist = 74;
+    for (const d of runtime.doors) {
+      if (!d.locked) continue;
+      const dist = rectDistToPlayer(d);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  function openKeyCheck(door = null) {
+    keys.clear();
+    giftHold = null;
+    // 3 concentric lock tumbler rings (outer -> middle -> inner)
+    // Yellow dial stays fixed at the top (-PI/2); red marks rotate into alignment!
+    skillCheck = {
+      type: "key",
+      target: door,
+      activeRing: 0, // 0 = outer, 1 = middle, 2 = inner
+      rings: [
+        { radius: 96, markAngle: Math.PI * 0.55, markHalf: 0.36, dir: 1, speed: 1.45, locked: false },
+        { radius: 74, markAngle: Math.PI * 1.15, markHalf: 0.38, dir: -1, speed: 1.85, locked: false },
+        { radius: 52, markAngle: Math.PI * 0.25, markHalf: 0.42, dir: 1, speed: 2.25, locked: false },
+      ],
+      flash: 0,
+      bounce: 0,
+      sparks: [],
+      btnLabel: "Open",
+    };
+  }
+
+  function spawnSkillSparks(angle, radius, count = 14) {
+    if (!skillCheck) return;
+    const ox = Math.cos(angle) * radius;
+    const oy = Math.sin(angle) * radius;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 70 + Math.random() * 140;
+      skillCheck.sparks.push({
+        x: ox,
+        y: oy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        r: 3 + Math.random() * 3.5,
+        color: i % 3 === 0 ? THEME.white : THEME.yellow,
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.2,
+      });
+    }
+  }
+
+  function closeSkillCheck(failed = false) {
+    if (failed && skillCheck) {
+      spawnToolBurst(state.x, state.y - 24, THEME.red, 10);
+    }
+    skillCheck = null;
+  }
+
+  function handleSkillCheckPress() {
+    if (!skillCheck) return;
+    if (skillCheck.type === "hammer") {
+      const arc = skillCheck.side === 0 ? skillCheck.leftArc : skillCheck.rightArc;
+      if (Math.abs(skillCheck.t - arc.markT) <= skillCheck.markHalfT + 0.035) {
+        skillCheck.hits++;
+        skillCheck.flash = 0.2;
+        skillCheck.bounce = 1.0;
+        spawnSkillSparks(skillCheck.angle, 88, 16);
+        if (skillCheck.hits >= skillCheck.needed) {
+          const block = skillCheck.target;
+          block.broken = true;
+          state.swingTimer = 0.24;
+          spawnToolBurst(block.x + block.w / 2, block.y + block.h / 2, THEME.concrete, 20);
+          closeSkillCheck(false);
+        } else {
+          // Jump to the opposite semi-circle and pick a fresh mark position!
+          skillCheck.side = skillCheck.side === 0 ? 1 : 0;
+          const nextArc = skillCheck.side === 0 ? skillCheck.leftArc : skillCheck.rightArc;
+          nextArc.markT = 0.25 + Math.random() * 0.5;
+          skillCheck.t = 0.08;
+          skillCheck.dir = 1;
+          skillCheck.speed += 0.22;
+          skillCheck.angle = nextArc.min + (nextArc.max - nextArc.min) * skillCheck.t;
+        }
+      } else {
+        closeSkillCheck(true);
+      }
+      return;
+    }
+
+    if (skillCheck.type === "scissors") {
+      if (angleInArc(skillCheck.angle, skillCheck.targetAngle, skillCheck.targetHalf + 0.05)) {
+        skillCheck.hits++;
+        skillCheck.flash = 0.2;
+        skillCheck.bounce = 1.0;
+        spawnSkillSparks(skillCheck.angle, 88, 16);
+        if (skillCheck.hits >= skillCheck.needed) {
+          const ribbon = skillCheck.target;
+          ribbon.cut = true;
+          state.swingTimer = 0.22;
+          spawnToolBurst(ribbon.x + ribbon.w / 2, ribbon.y + ribbon.h / 2, THEME.red, 18);
+          closeSkillCheck(false);
+        } else {
+          // Keep rotating smoothly & speed up 2x faster on every snip check!
+          skillCheck.speed += 1.3;
+        }
+      } else {
+        closeSkillCheck(true);
+      }
+      return;
+    }
+
+    if (skillCheck.type === "key") {
+      const ring = skillCheck.rings[skillCheck.activeRing];
+      if (!ring) return;
+      if (angleInArc(ring.markAngle, -Math.PI / 2, ring.markHalf + 0.06)) {
+        // Freeze the ring EXACTLY where the user clicked it (no snap!), spark + bounce, move dial inward!
+        ring.locked = true;
+        skillCheck.flash = 0.18;
+        skillCheck.bounce = 1.0;
+        spawnSkillSparks(-Math.PI / 2, ring.radius, 14);
+        skillCheck.activeRing++;
+        if (skillCheck.activeRing >= skillCheck.rings.length) {
+          const door = skillCheck.target;
+          if (door && door.locked) {
+            door.locked = false;
+            spawnToolBurst(door.x + door.w / 2, door.y + door.h / 2, THEME.yellow, 22);
+          } else {
+            spawnToolBurst(state.x, state.y - 10, THEME.yellow, 20);
+          }
+          state.swingTimer = 0.25;
+          closeSkillCheck(false);
+        }
+      } else {
+        closeSkillCheck(true);
+      }
+    }
+  }
+
   function useActiveTool() {
     if (state.activeTool === "scissors") {
       const ribbon = findNearestRibbon();
       if (ribbon) {
-        ribbon.cut = true;
-        state.swingTimer = 0.22;
-        spawnToolBurst(ribbon.x + ribbon.w / 2, ribbon.y + ribbon.h / 2, "#D1193E", 16);
+        openScissorsCheck(ribbon);
         return true;
       }
     }
@@ -2071,9 +2447,7 @@ function initGame(canvas, callbacks) {
     if (state.activeTool === "hammer") {
       const block = findNearestBlock();
       if (block) {
-        block.broken = true;
-        state.swingTimer = 0.24;
-        spawnToolBurst(block.x + block.w / 2, block.y + block.h / 2, "#D6B6BE", 18);
+        openHammerCheck(block);
         return true;
       }
     }
@@ -2086,13 +2460,8 @@ function initGame(canvas, callbacks) {
     }
 
     if (state.activeTool === "key") {
-      state.swingTimer = 0.2;
-      spawnToolBurst(
-        state.x + Math.cos(state.facingAngle) * 26,
-        state.y + Math.sin(state.facingAngle) * 22,
-        "#FFC756",
-        10
-      );
+      const lockedDoor = findNearestLockedDoor();
+      openKeyCheck(lockedDoor);
       return true;
     }
 
@@ -2178,11 +2547,30 @@ function initGame(canvas, callbacks) {
       return;
     }
 
+    // Check nearby locked yellow door (Golden Key)
+    const nearLockedDoor = findNearestLockedDoor();
+    if (nearLockedDoor) {
+      if (state.activeTool === "key") {
+        openKeyCheck(nearLockedDoor);
+        return;
+      }
+      if (callbacks.onShowDialog) {
+        callbacks.onShowDialog("Locked Door", "This door is locked tight! Equip your Golden Key to unlock it.");
+      }
+      return;
+    }
+
     const target = findClosestInteractTarget();
     if (!target) return;
 
     if (target.type === "box") {
       const box = target.obj;
+      if (box.itemId === "master") {
+        // Master Gift uses the 2-second Hold E interaction!
+        giftHold = { box, progress: 0 };
+        return;
+      }
+      // Normal tool gifts pick up instantly on press E
       box.opened = true;
       box.pop = 1;
       spawnDust(box.x, box.y, 6);
@@ -2251,10 +2639,23 @@ function initGame(canvas, callbacks) {
 
     if (code === "Escape" || code === "KeyP") {
       e.preventDefault();
+      if (skillCheck) {
+        closeSkillCheck(false);
+        return;
+      }
       if (callbacks.onTogglePause) callbacks.onTogglePause();
       return;
     }
     if (paused) return;
+
+    // Active timing skill check captures E / F / Space
+    if (skillCheck && !isEditing()) {
+      if ((code === "KeyE" || code === "KeyF" || code === "Space") && !e.repeat) {
+        e.preventDefault();
+        handleSkillCheckPress();
+      }
+      return;
+    }
 
     // Editor-only shortcuts when editor panel is open
     if (editorOpen) {
@@ -2309,9 +2710,12 @@ function initGame(canvas, callbacks) {
     }
 
     // Normal gameplay / playtest controls
-    if (code === "KeyE" && !e.repeat) {
+    if (code === "KeyE") {
       e.preventDefault();
-      triggerInteract();
+      keys.add(code);
+      if (!e.repeat) {
+        triggerInteract();
+      }
       return;
     }
     if (code === "KeyF" && !e.repeat) {
@@ -2319,7 +2723,8 @@ function initGame(canvas, callbacks) {
       // If standing next to a matching obstacle, F uses the tool; otherwise secret cheer!
       const nearObstacle =
         (state.activeTool === "scissors" && findNearestRibbon()) ||
-        (state.activeTool === "hammer" && findNearestBlock());
+        (state.activeTool === "hammer" && findNearestBlock()) ||
+        (state.activeTool === "key" && findNearestLockedDoor());
       if (nearObstacle) {
         useActiveTool();
         return;
@@ -2349,6 +2754,9 @@ function initGame(canvas, callbacks) {
 
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
+    if (e.code === "KeyE") {
+      giftHold = null;
+    }
   });
 
   window.addEventListener("blur", () => {
@@ -2364,7 +2772,12 @@ function initGame(canvas, callbacks) {
   });
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (paused || !isEditing()) return;
+    if (paused) return;
+    if (skillCheck && !isEditing()) {
+      handleSkillCheckPress();
+      return;
+    }
+    if (!isEditing()) return;
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -2474,7 +2887,7 @@ function initGame(canvas, callbacks) {
       return;
     }
 
-    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "cliff") {
+    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "locked_door" || editorTool === "cliff" || editorTool === "pond") {
       dragAction = {
         type: "draw",
         tool: editorTool,
@@ -2491,7 +2904,8 @@ function initGame(canvas, callbacks) {
       editorTool === "box_scissors" ||
       editorTool === "box_flashlight" ||
       editorTool === "box_hammer" ||
-      editorTool === "box_key"
+      editorTool === "box_key" ||
+      editorTool === "box_master"
     ) {
       const itemId = editorTool.replace("box_", "");
       pushUndo();
@@ -2729,10 +3143,22 @@ function initGame(canvas, callbacks) {
       const rw = Math.max(GRID_SIZE, Math.abs(action.currX - action.startX));
       const rh = Math.max(GRID_SIZE, Math.abs(action.currY - action.startY));
       pushUndo();
-      const item = { id: generateId(action.tool), x: rx, y: ry, w: rw, h: rh };
-      const list = findDataArray(action.tool);
-      if (list) list.push(item);
-      selectedRef = { kind: action.tool, id: item.id };
+      const item = {
+        id: generateId(action.tool),
+        x: rx,
+        y: ry,
+        w: rw,
+        h: rh,
+      };
+      if (action.tool === "locked_door") {
+        item.locked = true;
+        levelData.doors.push(item);
+        setSingleSelection({ kind: "door", id: item.id });
+      } else {
+        const list = findDataArray(action.tool);
+        if (list) list.push(item);
+        selectedRef = { kind: action.tool, id: item.id };
+      }
       commitLevelChange();
     }
   }
@@ -3016,11 +3442,23 @@ function initGame(canvas, callbacks) {
   }
 
   function drawGiftBox(box) {
-    const scale = 1 + box.pop * 0.16;
+    const isMaster = box.itemId === "master";
+    const scale = (isMaster ? 1.24 : 1) + box.pop * 0.16;
     ctx.fillStyle = "rgba(122, 24, 46, 0.18)";
     ctx.beginPath();
-    ctx.ellipse(box.x, box.y + 18, 26, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(box.x, box.y + (isMaster ? 22 : 18), isMaster ? 32 : 26, isMaster ? 11 : 9, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    if (isMaster && !box.opened) {
+      const pulse = 0.25 + 0.15 * Math.sin(promptPhase * 4);
+      ctx.save();
+      ctx.fillStyle = THEME.yellow;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.arc(box.x, box.y, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(box.x, box.y);
@@ -3028,23 +3466,23 @@ function initGame(canvas, callbacks) {
 
     if (!box.opened) {
       // Single solid darker-white body (no monochrome transition)
-      ctx.fillStyle = "#EAE6E8";
+      ctx.fillStyle = isMaster ? THEME.white : THEME.giftBody;
       ctx.beginPath();
       ctx.roundRect(-22, -10, 44, 28, 6);
       ctx.fill();
 
-      // Red ribbon stripe on body
-      ctx.fillStyle = "#D1193E";
+      // Ribbon stripe on body
+      ctx.fillStyle = isMaster ? THEME.yellow : THEME.red;
       ctx.fillRect(-5, -10, 10, 28);
 
-      // Pure white lid
-      ctx.fillStyle = "#FFFFFF";
+      // Lid
+      ctx.fillStyle = isMaster ? THEME.red : THEME.white;
       ctx.beginPath();
       ctx.roundRect(-25, -20, 50, 13, 5);
       ctx.fill();
 
-      // Red ribbon stripe on lid
-      ctx.fillStyle = "#D1193E";
+      // Ribbon stripe on lid
+      ctx.fillStyle = isMaster ? THEME.yellow : THEME.red;
       ctx.fillRect(-5, -20, 10, 13);
 
       drawRedRibbon(0, -22, 0.9, 0);
@@ -3089,24 +3527,41 @@ function initGame(canvas, callbacks) {
 
   function drawNoteBox(note) {
     const scale = 1 + note.pop * 0.14;
-    ctx.fillStyle = "rgba(122, 24, 46, 0.16)";
+    ctx.fillStyle = "rgba(122, 24, 46, 0.18)";
     ctx.beginPath();
-    ctx.ellipse(note.x, note.y + 15, 22, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(note.x, note.y + 18, 16, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
     ctx.translate(note.x, note.y);
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = note.opened ? "#E8CBD1" : "#FAE8EC";
+    // Signpost wooden/brand-red pole
+    ctx.fillStyle = THEME.redDark;
     ctx.beginPath();
-    ctx.roundRect(-20, -10, 40, 26, 6);
+    ctx.roundRect(-4.5, -4, 9, 24, 3);
     ctx.fill();
 
-    ctx.fillStyle = "#FFC756";
+    // Signboard outer frame
+    ctx.fillStyle = THEME.red;
     ctx.beginPath();
-    ctx.arc(0, 2, 5.5, 0, Math.PI * 2);
+    ctx.roundRect(-22, -26, 44, 26, 6);
     ctx.fill();
+
+    // Inner cream message board
+    ctx.fillStyle = note.opened ? THEME.wallFront : THEME.cream;
+    ctx.beginPath();
+    ctx.roundRect(-18.5, -22.5, 37, 19, 3.5);
+    ctx.fill();
+
+    // Minimal sign text lines
+    ctx.fillStyle = THEME.ink;
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.roundRect(-13, -17.5, 18, 2.8, 1.4);
+    ctx.roundRect(-13, -11.5, 26, 2.8, 1.4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
 
     ctx.restore();
 
@@ -3116,7 +3571,7 @@ function initGame(canvas, callbacks) {
       ctx.font = "700 12px 'Patrick Hand', cursive";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText("note", note.x, note.y - 18);
+      ctx.fillText("sign", note.x, note.y - 30);
       ctx.restore();
     }
   }
@@ -3185,6 +3640,15 @@ function initGame(canvas, callbacks) {
     const minY = Math.floor((camY - halfH) / GRID_SIZE) * GRID_SIZE;
     const maxY = Math.ceil((camY + halfH) / GRID_SIZE) * GRID_SIZE;
 
+    // Clip editor grid strictly to the outer cliff bounds when cliffs exist (void outside!)
+    const mapBounds = runtime.cliffCache && runtime.cliffCache.bounds;
+    ctx.save();
+    if (mapBounds) {
+      ctx.beginPath();
+      ctx.rect(mapBounds.x, mapBounds.y, mapBounds.w, mapBounds.h);
+      ctx.clip();
+    }
+
     // 20px minor grid
     ctx.strokeStyle = "rgba(122, 30, 50, 0.08)";
     ctx.lineWidth = 1 / z;
@@ -3226,6 +3690,7 @@ function initGame(canvas, callbacks) {
     ctx.moveTo(0, minY);
     ctx.lineTo(0, maxY);
     ctx.stroke();
+    ctx.restore();
 
     // Dashed green SPAWN marker
     ctx.save();
@@ -3326,28 +3791,28 @@ function initGame(canvas, callbacks) {
   }
 
   const GIRL_PALETTE = {
-    body: "#D1193E",
-    sleeve: "#B51435",
-    bodyBack: "#9E102E",
-    hair: "#231C20",
-    hairShade: "#171215",
-    skin: "#FDEBE4",
-    skinBack: "#EBD5CC",
-    leg: "#FDEBE4",
-    legBack: "#EBD5CC",
+    body: THEME.red,
+    sleeve: THEME.redDark,
+    bodyBack: THEME.redDeep,
+    hair: THEME.hair,
+    hairShade: THEME.hairShade,
+    skin: THEME.skin,
+    skinBack: THEME.skinBack,
+    leg: THEME.skin,
+    legBack: THEME.skinBack,
     ribbon: true,
   };
 
   const BOY_PALETTE = {
-    body: "#FFC756",
-    sleeve: "#E5AD3D",
-    bodyBack: "#D1982A",
-    hair: "#231C20",
-    hairShade: "#171215",
-    skin: "#FDEBE4",
-    skinBack: "#EBD5CC",
-    leg: "#FDEBE4",
-    legBack: "#EBD5CC",
+    body: THEME.yellow,
+    sleeve: THEME.yellowDark,
+    bodyBack: THEME.yellowDeep,
+    hair: THEME.hair,
+    hairShade: THEME.hairShade,
+    skin: THEME.skin,
+    skinBack: THEME.skinBack,
+    leg: THEME.skin,
+    legBack: THEME.skinBack,
     ribbon: false,
     shortHair: true,
   };
@@ -3383,9 +3848,79 @@ function initGame(canvas, callbacks) {
               : editorTool === "select"
                 ? "default"
                 : "crosshair";
+      } else if (skillCheck) {
+        promptPhase += dt;
+        if (skillCheck.flash > 0) skillCheck.flash = Math.max(0, skillCheck.flash - dt);
+        if (skillCheck.bounce > 0) skillCheck.bounce = Math.max(0, skillCheck.bounce - dt * 5.2);
+        if (skillCheck.sparks && skillCheck.sparks.length > 0) {
+          for (let i = skillCheck.sparks.length - 1; i >= 0; i--) {
+            const sp = skillCheck.sparks[i];
+            sp.life += dt;
+            if (sp.life >= sp.maxLife) {
+              skillCheck.sparks.splice(i, 1);
+              continue;
+            }
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            sp.vx *= 0.92;
+            sp.vy *= 0.92;
+          }
+        }
+
+        if (skillCheck.type === "hammer") {
+          const arc = skillCheck.side === 0 ? skillCheck.leftArc : skillCheck.rightArc;
+          skillCheck.t += skillCheck.dir * skillCheck.speed * dt;
+          if (skillCheck.t >= 1) {
+            skillCheck.t = 1;
+            skillCheck.dir = -1;
+          } else if (skillCheck.t <= 0) {
+            skillCheck.t = 0;
+            skillCheck.dir = 1;
+          }
+          skillCheck.angle = arc.min + (arc.max - arc.min) * skillCheck.t;
+        } else if (skillCheck.type === "scissors") {
+          skillCheck.angle += skillCheck.dir * skillCheck.speed * dt;
+        } else if (skillCheck.type === "key") {
+          // Spin ALL 3 unlocked rings simultaneously for extra focus challenge!
+          for (const ring of skillCheck.rings) {
+            if (!ring.locked) {
+              ring.markAngle += ring.dir * ring.speed * dt;
+            }
+          }
+        }
       } else {
         promptPhase += dt;
         if (state.swingTimer > 0) state.swingTimer = Math.max(0, state.swingTimer - dt);
+
+        // Update 2-second long-press ONLY for the Master Gift!
+        const dialogOpenForHold = callbacks.isDialogOpen ? callbacks.isDialogOpen() : false;
+        const holdTarget = !dialogOpenForHold ? findClosestInteractTarget() : null;
+        if (
+          keys.has("KeyE") &&
+          holdTarget &&
+          holdTarget.type === "box" &&
+          holdTarget.obj.itemId === "master" &&
+          !holdTarget.obj.opened
+        ) {
+          if (!giftHold || giftHold.box !== holdTarget.obj) {
+            giftHold = { box: holdTarget.obj, progress: 0 };
+          }
+          giftHold.progress += dt / GIFT_HOLD_DURATION;
+          if (giftHold.progress >= 1) {
+            const box = giftHold.box;
+            giftHold = null;
+            box.opened = true;
+            box.pop = 1;
+            spawnDust(box.x, box.y, 10);
+            spawnToolBurst(box.x, box.y - 58, THEME.yellow, 18);
+            spawnToolBurst(box.x, box.y - 10, THEME.yellow, 14);
+            if (callbacks.onCollectItem) {
+              callbacks.onCollectItem(box.itemId, totalGiftBoxes());
+            }
+          }
+        } else {
+          giftHold = null;
+        }
 
         if (state.cheerTimer > 0) {
           state.cheerTimer = Math.max(0, state.cheerTimer - dt);
@@ -3420,8 +3955,12 @@ function initGame(canvas, callbacks) {
         state.vx += (ix * targetSpeed - state.vx) * accel;
         state.vy += (iy * targetSpeed - state.vy) * accel;
 
-        // Smoothly auto-open doors when player or companion approaches
+        // Smoothly auto-open UNLOCKED doors when player or companion approaches
         for (const d of runtime.doors) {
+          if (d.locked) {
+            d.openAmt = 0;
+            continue;
+          }
           const cx = d.x + d.w / 2;
           const cy = d.y + d.h / 2;
           const distP = Math.hypot(state.x - cx, state.y - cy);
@@ -3438,6 +3977,7 @@ function initGame(canvas, callbacks) {
         const solidObstacles = [
           ...runtime.walls,
           ...runtime.cliffs,
+          ...runtime.ponds,
           ...runtime.ribbons.filter((r) => !r.cut),
           ...runtime.blocks.filter((b) => !b.broken),
           ...runtime.doors.filter((d) => d.openAmt < 0.45),
@@ -3720,8 +4260,9 @@ function initGame(canvas, callbacks) {
       }
     }
 
-    // Plain infinite blush ground matching the homescreen
-    ctx.fillStyle = "#F6D1D8";
+    // Outer void backdrop beyond the cliff border (only inside cliffBounds is playable map!)
+    const mapBounds = runtime.cliffCache && runtime.cliffCache.bounds;
+    ctx.fillStyle = mapBounds ? THEME.bgVoid : THEME.bg;
     ctx.fillRect(0, 0, width, height);
 
     ctx.save();
@@ -3729,13 +4270,19 @@ function initGame(canvas, callbacks) {
     ctx.scale(activeZoom(), activeZoom());
     ctx.translate(-activeCamX(), -activeCamY());
 
-    // Brand-matched 2.5D wall, cement block, and elevated cliff colors
+    // Playable blush ground clipped cleanly to the outer edge of the cliffs
+    if (mapBounds) {
+      ctx.fillStyle = THEME.bg;
+      ctx.fillRect(mapBounds.x, mapBounds.y, mapBounds.w, mapBounds.h);
+    }
+
+    // Brand-matched 2.5D wall, cement block, and elevated cliff colors (from :root CSS variables)
     const BASE_WALL_HEIGHT = 28;
     const TALL_WALL_HEIGHT = 64;
-    const WALL_TOP_COLOR = "#FAE8EC";
-    const WALL_FRONT_COLOR = "#E5B2BE";
-    const BLOCK_TOP_COLOR = "#C7B0B5";
-    const BLOCK_FRONT_COLOR = "#A38B91";
+    const WALL_TOP_COLOR = THEME.cream;
+    const WALL_FRONT_COLOR = THEME.wallFront;
+    const BLOCK_TOP_COLOR = THEME.concrete;
+    const BLOCK_FRONT_COLOR = THEME.concreteDark;
     const CEMENT_SPECK_LIGHT = "rgba(250, 232, 236, 0.35)";
     const CEMENT_SPECK_DARK = "rgba(102, 74, 82, 0.25)";
 
@@ -3851,6 +4398,96 @@ function initGame(canvas, callbacks) {
 
       if (targetActor) ctx.restore();
     };
+
+    // Animated rounded-corner brand-colored ponds / lakes (smooth outer + reverse inner radius!)
+    if (runtime.ponds.length > 0) {
+      const pCache = runtime.pondCache;
+
+      const tracePondFillets = (pad, radius) => {
+        const R = Math.max(4, radius);
+        for (const f of pCache.fillets) {
+          if (!isRectVisible(f.x - R - pad, f.y - R - pad, (R + pad) * 2, (R + pad) * 2)) continue;
+          // Shift fillet inward/outward cleanly per concentric layer
+          if (f.kind === "nw") {
+            const vx = f.x + pad;
+            const vy = f.y + pad;
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(vx + R, vy);
+            ctx.arc(vx + R, vy + R, R, -Math.PI / 2, Math.PI, true);
+            ctx.closePath();
+          } else if (f.kind === "ne") {
+            const vx = f.x - pad;
+            const vy = f.y + pad;
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(vx - R, vy);
+            ctx.arc(vx - R, vy + R, R, -Math.PI / 2, 0, false);
+            ctx.closePath();
+          } else if (f.kind === "sw") {
+            const vx = f.x + pad;
+            const vy = f.y - pad;
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(vx + R, vy);
+            ctx.arc(vx + R, vy - R, R, Math.PI / 2, Math.PI, false);
+            ctx.closePath();
+          } else if (f.kind === "se") {
+            const vx = f.x - pad;
+            const vy = f.y - pad;
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(vx - R, vy);
+            ctx.arc(vx - R, vy - R, R, Math.PI / 2, 0, true);
+            ctx.closePath();
+          }
+        }
+      };
+
+      const tracePonds = (pad, radius) => {
+        ctx.beginPath();
+        for (const p of runtime.ponds) {
+          if (!isRectVisible(p.x - pad, p.y - pad, p.w + pad * 2, p.h + pad * 2)) continue;
+          const pw = p.w + pad * 2;
+          const ph = p.h + pad * 2;
+          const r = Math.min(radius, pw * 0.48, ph * 0.48);
+          ctx.roundRect(p.x - pad, p.y - pad, pw, ph, r);
+        }
+        tracePondFillets(pad, 24);
+      };
+
+      // Layer 1: soft lighter blush shore bank rim
+      tracePonds(8, 36);
+      ctx.fillStyle = THEME.pondBank;
+      ctx.fill("nonzero");
+
+      // Layer 2: shallow rosy water edge
+      tracePonds(1, 30);
+      ctx.fillStyle = THEME.pondShallow;
+      ctx.fill("nonzero");
+
+      // Layer 3: lighter serene dusty-rose lake water body
+      tracePonds(-5, 24);
+      ctx.fillStyle = THEME.pondWater;
+      ctx.fill("nonzero");
+
+      // Animated expanding cream ripples ONLY (clipped inside the water body)
+      ctx.save();
+      tracePonds(-7, 22);
+      ctx.clip("nonzero");
+
+      const t = promptPhase;
+      ctx.strokeStyle = "rgba(250, 232, 236, 0.55)";
+      ctx.lineWidth = 2;
+      for (const rp of pCache.ripples) {
+        if (!isRectVisible(rp.x - rp.maxR, rp.y - rp.maxR, rp.maxR * 2, rp.maxR * 2)) continue;
+        const cycle = (t * rp.speed + rp.phase) % 1;
+        const rx = 3 + cycle * rp.maxR;
+        const ry = rx * 0.56;
+        ctx.globalAlpha = (1 - cycle) * 0.65;
+        ctx.beginPath();
+        ctx.ellipse(rp.x, rp.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
 
     // Base cliff pass (behind entities so north cliffs behind characters stay perfect)
     drawCliffsPass(null);
@@ -4144,7 +4781,9 @@ function initGame(canvas, callbacks) {
     const drawDoor = (d) => {
       const dh = getWallHeight(d);
       const horizontal = d.w >= d.h;
-      const open = Math.max(0, Math.min(1, d.openAmt || 0));
+      const open = d.locked ? 0 : Math.max(0, Math.min(1, d.openAmt || 0));
+      const panelColor = d.locked ? THEME.yellow : THEME.red;
+      const frameColor = d.locked ? THEME.yellowDeep : THEME.redDark;
 
       ctx.save();
       if (horizontal) {
@@ -4163,38 +4802,45 @@ function initGame(canvas, callbacks) {
         // Left & right sliding double-door panels
         if (panelW > 0.5) {
           // Left panel
-          ctx.fillStyle = "#D1193E";
+          ctx.fillStyle = panelColor;
           ctx.fillRect(d.x + frameW, d.y + d.h - dh, panelW, dh);
-          ctx.fillStyle = "#D1193E";
           ctx.fillRect(d.x + frameW, d.y - dh, panelW, d.h);
           // Right panel
-          ctx.fillStyle = "#D1193E";
           ctx.fillRect(d.x + d.w - frameW - panelW, d.y + d.h - dh, panelW, dh);
-          ctx.fillStyle = "#D1193E";
           ctx.fillRect(d.x + d.w - frameW - panelW, d.y - dh, panelW, d.h);
 
-          // Yellow door knobs near the meeting center
+          // Knobs or keyhole near the meeting center
           if (panelW > 7) {
-            ctx.fillStyle = "#FFC756";
-            const knobY = d.y + d.h - dh * 0.48;
-            ctx.beginPath();
-            ctx.arc(d.x + frameW + panelW - 5, knobY, 2.8, 0, Math.PI * 2);
-            ctx.arc(d.x + d.w - frameW - panelW + 5, knobY, 2.8, 0, Math.PI * 2);
-            ctx.fill();
+            if (d.locked) {
+              ctx.fillStyle = THEME.ink;
+              const kx = d.x + d.w / 2;
+              const ky = d.y + d.h - dh * 0.52;
+              ctx.beginPath();
+              ctx.arc(kx, ky, 3.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillRect(kx - 1.5, ky + 1, 3, 6);
+            } else {
+              ctx.fillStyle = THEME.yellow;
+              const knobY = d.y + d.h - dh * 0.48;
+              ctx.beginPath();
+              ctx.arc(d.x + frameW + panelW - 5, knobY, 2.8, 0, Math.PI * 2);
+              ctx.arc(d.x + d.w - frameW - panelW + 5, knobY, 2.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
 
         // Center seam line when mostly closed
-        if (open < 0.12) {
-          ctx.fillStyle = "#B51435";
+        if (open < 0.12 && !d.locked) {
+          ctx.fillStyle = frameColor;
           ctx.fillRect(d.x + d.w / 2 - 1, d.y + d.h - dh, 2, dh);
         }
 
-        // Brand-red side frame posts (always visible)
-        ctx.fillStyle = "#B51435";
+        // Side frame posts (always visible)
+        ctx.fillStyle = frameColor;
         ctx.fillRect(d.x, d.y + d.h - dh, frameW, dh);
         ctx.fillRect(d.x + d.w - frameW, d.y + d.h - dh, frameW, dh);
-        ctx.fillStyle = "#D1193E";
+        ctx.fillStyle = panelColor;
         ctx.fillRect(d.x, d.y - dh, frameW, d.h);
         ctx.fillRect(d.x + d.w - frameW, d.y - dh, frameW, d.h);
       } else {
@@ -4211,22 +4857,22 @@ function initGame(canvas, callbacks) {
 
         if (panelH > 0.5) {
           // Top panel
-          ctx.fillStyle = "#B51435";
+          ctx.fillStyle = frameColor;
           ctx.fillRect(d.x, d.y + frameH + panelH - dh, d.w, dh);
-          ctx.fillStyle = "#D1193E";
+          ctx.fillStyle = panelColor;
           ctx.fillRect(d.x, d.y + frameH - dh, d.w, panelH);
           // Bottom panel
-          ctx.fillStyle = "#B51435";
+          ctx.fillStyle = frameColor;
           ctx.fillRect(d.x, d.y + d.h - frameH - dh, d.w, dh);
-          ctx.fillStyle = "#D1193E";
+          ctx.fillStyle = panelColor;
           ctx.fillRect(d.x, d.y + d.h - frameH - panelH - dh, d.w, panelH);
         }
 
-        // Top & bottom brand-red frame posts
-        ctx.fillStyle = "#B51435";
+        // Top & bottom frame posts
+        ctx.fillStyle = frameColor;
         ctx.fillRect(d.x, d.y + frameH - dh, d.w, dh);
         ctx.fillRect(d.x, d.y + d.h - dh, d.w, dh);
-        ctx.fillStyle = "#D1193E";
+        ctx.fillStyle = panelColor;
         ctx.fillRect(d.x, d.y - dh, d.w, frameH);
         ctx.fillRect(d.x, d.y + d.h - frameH - dh, d.w, frameH);
       }
@@ -4584,14 +5230,51 @@ function initGame(canvas, callbacks) {
       if (!dialogOpen && state.cheerTimer <= 0 && companion.cheerTimer <= 0) {
         const nearRibbon = findNearestRibbon();
         const nearBlock = findNearestBlock();
+        const nearLocked = findNearestLockedDoor();
         const target = findClosestInteractTarget();
         if (nearRibbon) {
           drawPromptE(nearRibbon.x + nearRibbon.w / 2, nearRibbon.y - 18);
         } else if (nearBlock) {
           drawPromptE(nearBlock.x + nearBlock.w / 2, nearBlock.y - 18);
+        } else if (nearLocked) {
+          drawPromptE(nearLocked.x + nearLocked.w / 2, nearLocked.y - 26);
         } else if (target) {
           if (target.type === "box") {
-            drawPromptE(target.obj.x, target.obj.y - 50);
+            if (target.obj.itemId === "master") {
+              // Master Gift shows "Hold E" pill filling smoothly LEFT-TO-RIGHT in yellow!
+              const bx = target.obj.x;
+              const by = target.obj.y - 60;
+              const p = giftHold && giftHold.box === target.obj ? Math.min(1, giftHold.progress) : 0;
+              const py = by + Math.sin(promptPhase * 5) * 3;
+              const pw = 66;
+              const ph = 30;
+              ctx.save();
+              ctx.fillStyle = THEME.red;
+              ctx.beginPath();
+              ctx.roundRect(bx - pw / 2, py - ph / 2, pw, ph, 8);
+              ctx.fill();
+              ctx.fillStyle = THEME.cream;
+              ctx.beginPath();
+              ctx.roundRect(bx - pw / 2 + 3, py - ph / 2 + 3, pw - 6, ph - 6, 6);
+              ctx.fill();
+              if (p > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.roundRect(bx - pw / 2 + 3, py - ph / 2 + 3, pw - 6, ph - 6, 6);
+                ctx.clip();
+                ctx.fillStyle = THEME.yellow;
+                ctx.fillRect(bx - pw / 2 + 3, py - ph / 2 + 3, (pw - 6) * p, ph - 6);
+                ctx.restore();
+              }
+              ctx.fillStyle = p > 0.55 ? THEME.ink : THEME.red;
+              ctx.font = "700 15px 'Patrick Hand', cursive";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText("Hold E", bx, py + 1);
+              ctx.restore();
+            } else {
+              drawPromptE(target.obj.x, target.obj.y - 50);
+            }
           } else if (target.type === "note") {
             drawPromptE(target.obj.x, target.obj.y - 38);
           } else if (target.type === "companion" && companion.sayTimer <= 0) {
@@ -4612,6 +5295,198 @@ function initGame(canvas, callbacks) {
     }
 
     ctx.restore();
+
+    // Screen-space timing skill check overlay (NO modal card — dark dim backdrop + floating wheel + action button!)
+    if (skillCheck && !isEditing()) {
+      ctx.save();
+      ctx.fillStyle = "rgba(35, 28, 32, 0.58)";
+      ctx.fillRect(0, 0, width, height);
+
+      const cx = width / 2;
+      const wheelY = height / 2 - 20;
+      const bounceScale = 1 + Math.sin((skillCheck.bounce || 0) * Math.PI) * 0.13;
+
+      ctx.save();
+      ctx.translate(cx, wheelY);
+      ctx.scale(bounceScale, bounceScale);
+      ctx.translate(-cx, -wheelY);
+
+      if (skillCheck.type === "hammer") {
+        const radius = 88;
+        const drawHalfArc = (arcObj, isActive) => {
+          // White semi-circle track
+          ctx.strokeStyle = THEME.white;
+          ctx.lineWidth = 22;
+          ctx.lineCap = "butt";
+          ctx.beginPath();
+          ctx.arc(cx, wheelY, radius, arcObj.min, arcObj.max);
+          ctx.stroke();
+
+          // Red target mark on this semi-circle
+          const span = arcObj.max - arcObj.min;
+          const mStart = arcObj.min + span * Math.max(0, arcObj.markT - skillCheck.markHalfT);
+          const mEnd = arcObj.min + span * Math.min(1, arcObj.markT + skillCheck.markHalfT);
+          ctx.strokeStyle = isActive && skillCheck.flash > 0 ? THEME.redDark : THEME.red;
+          ctx.globalAlpha = isActive ? 1 : 0.45;
+          ctx.beginPath();
+          ctx.arc(cx, wheelY, radius, mStart, mEnd);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        };
+
+        drawHalfArc(skillCheck.leftArc, skillCheck.side === 0);
+        drawHalfArc(skillCheck.rightArc, skillCheck.side === 1);
+
+        // Yellow oscillating dial on the active semi-circle
+        const nx = cx + Math.cos(skillCheck.angle) * radius;
+        const ny = wheelY + Math.sin(skillCheck.angle) * radius;
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.rotate(skillCheck.angle + Math.PI / 2);
+        ctx.fillStyle = THEME.yellow;
+        ctx.strokeStyle = THEME.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-6, -18, 12, 36, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 3 center hit counter pips
+        for (let i = 0; i < skillCheck.needed; i++) {
+          const px = cx + (i - 1) * 26;
+          ctx.fillStyle = i < skillCheck.hits ? THEME.yellow : THEME.cream;
+          ctx.strokeStyle = THEME.red;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(px, wheelY, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (skillCheck.type === "scissors") {
+        const radius = 88;
+        // White track ring
+        ctx.strokeStyle = THEME.white;
+        ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.arc(cx, wheelY, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Red target sweet-spot zone (flashes secondary dark red on hit, no bright blink!)
+        ctx.strokeStyle = skillCheck.flash > 0 ? THEME.redDark : THEME.red;
+        ctx.lineWidth = 22;
+        ctx.lineCap = "butt";
+        ctx.beginPath();
+        ctx.arc(
+          cx,
+          wheelY,
+          radius,
+          skillCheck.targetAngle - skillCheck.targetHalf,
+          skillCheck.targetAngle + skillCheck.targetHalf
+        );
+        ctx.stroke();
+
+        // Yellow moving indicator dial
+        const nx = cx + Math.cos(skillCheck.angle) * radius;
+        const ny = wheelY + Math.sin(skillCheck.angle) * radius;
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.rotate(skillCheck.angle + Math.PI / 2);
+        ctx.fillStyle = THEME.yellow;
+        ctx.strokeStyle = THEME.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-6, -18, 12, 36, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 3 center hit counter pips (Hammer & Scissors)
+        for (let i = 0; i < skillCheck.needed; i++) {
+          const px = cx + (i - 1) * 26;
+          ctx.fillStyle = i < skillCheck.hits ? THEME.yellow : THEME.cream;
+          ctx.strokeStyle = THEME.red;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(px, wheelY, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (skillCheck.type === "key") {
+        // 3 concentric white tumbler rings with rotating red marks
+        const ringW = 18;
+        for (let i = 0; i < skillCheck.rings.length; i++) {
+          const ring = skillCheck.rings[i];
+          ctx.strokeStyle = THEME.white;
+          ctx.lineWidth = ringW;
+          ctx.lineCap = "butt";
+          ctx.beginPath();
+          ctx.arc(cx, wheelY, ring.radius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Red target mark rotating on this ring (darkens subtly once locked!)
+          ctx.strokeStyle = ring.locked ? THEME.redDark : THEME.red;
+          ctx.lineWidth = ringW;
+          ctx.beginPath();
+          ctx.arc(
+            cx,
+            wheelY,
+            ring.radius,
+            ring.markAngle - ring.markHalf,
+            ring.markAngle + ring.markHalf
+          );
+          ctx.stroke();
+        }
+
+        // Fixed yellow dial bar sitting at the top (-PI/2) of the currently active ring!
+        const activeR = skillCheck.rings[Math.min(skillCheck.activeRing, skillCheck.rings.length - 1)].radius;
+        const dx = cx;
+        const dy = wheelY - activeR;
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.fillStyle = THEME.yellow;
+        ctx.strokeStyle = THEME.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-6, -15, 12, 30, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Hit sparks bursting from the dial marker!
+      if (skillCheck.sparks && skillCheck.sparks.length > 0) {
+        for (const sp of skillCheck.sparks) {
+          const t = sp.life / sp.maxLife;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(cx + sp.x, wheelY + sp.y, sp.r * (1 - t * 0.5), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+
+      // Single flat action button underneath: "Cut" / "Smash" / "Open"
+      const btnW = 148;
+      const btnH = 44;
+      const bx = cx - btnW / 2;
+      const by = wheelY + 124;
+      ctx.fillStyle = THEME.red;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, btnW, btnH, 10);
+      ctx.fill();
+      ctx.fillStyle = THEME.cream;
+      ctx.font = "700 22px 'Patrick Hand', cursive";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(skillCheck.btnLabel || "Go", cx, by + btnH / 2 + 1);
+
+      ctx.restore();
+    }
   }
 
   requestAnimationFrame(frame);
