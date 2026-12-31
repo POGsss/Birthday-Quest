@@ -29,8 +29,8 @@
   --brand-pond-bank: color-mix(in srgb, var(--brand-bg) 78%, var(--brand-red) 22%);
   --brand-pond-shallow: color-mix(in srgb, var(--brand-bg) 88%, var(--brand-red) 12%);
   --brand-pond-water: color-mix(in srgb, var(--brand-bg) 65%, var(--brand-red) 35%);
-  --brand-concrete-mid: color-mix(in srgb, var(--brand-concrete) 70%, var(--brand-ink) 12%);
-  --brand-concrete-dark: color-mix(in srgb, var(--brand-concrete) 62%, var(--brand-ink) 28%);
+  --brand-concrete-mid: color-mix(in srgb, var(--brand-concrete) 78%, var(--brand-ink) 22%);
+  --brand-concrete-dark: color-mix(in srgb, var(--brand-concrete) 66%, var(--brand-ink) 34%);
   --brand-yellow-dark: color-mix(in srgb, var(--brand-yellow) 88%, black);
   --brand-yellow-deep: color-mix(in srgb, var(--brand-yellow) 78%, black);
   --brand-gift-body: color-mix(in srgb, var(--brand-white) 92%, var(--brand-ink) 8%);

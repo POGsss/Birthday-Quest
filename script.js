@@ -170,6 +170,9 @@ const DEFAULT_LEVEL = {
   ponds: [],
   fences: [],
   plates: [],
+  lilyPiles: [],
+  trees: [],
+  darkZones: [],
 };
 
 function sanitizeLevelData(raw) {
@@ -260,6 +263,24 @@ function sanitizeLevelData(raw) {
       y: num(pl.y, 0),
       w: posNum(pl.w, 52),
       h: posNum(pl.h, 52),
+    })),
+    lilyPiles: arr(raw && raw.lilyPiles).map((lp, i) => ({
+      id: typeof lp.id === "string" && lp.id ? lp.id : `lily_${i}_${Date.now()}`,
+      x: num(lp.x, 0),
+      y: num(lp.y, 0),
+      count: Math.max(1, Math.floor(num(lp.count, 4))),
+    })),
+    trees: arr(raw && raw.trees).map((tr, i) => ({
+      id: typeof tr.id === "string" && tr.id ? tr.id : `tree_${i}_${Date.now()}`,
+      x: num(tr.x, 0),
+      y: num(tr.y, 0),
+    })),
+    darkZones: arr(raw && raw.darkZones).map((dz, i) => ({
+      id: typeof dz.id === "string" && dz.id ? dz.id : `dark_${i}_${Date.now()}`,
+      x: num(dz.x, 0),
+      y: num(dz.y, 0),
+      w: posNum(dz.w, 120),
+      h: posNum(dz.h, 120),
     })),
   };
 }
@@ -778,151 +799,152 @@ function initGame(canvas, callbacks) {
     ];
     if (solids.length < 2) return [];
 
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const s of solids) {
-      if (s.x < minX) minX = s.x;
-      if (s.y < minY) minY = s.y;
-      if (s.x + s.w > maxX) maxX = s.x + s.w;
-      if (s.y + s.h > maxY) maxY = s.y + s.h;
-    }
-
     const cell = GRID_SIZE;
-    const gx0 = Math.floor(minX / cell) - 1;
-    const gy0 = Math.floor(minY / cell) - 1;
-    const cols = Math.ceil(maxX / cell) - gx0 + 2;
-    const rows = Math.ceil(maxY / cell) - gy0 + 2;
-    if (cols <= 2 || rows <= 2 || cols * rows > 16000) return [];
 
-    const blocked = new Uint8Array(cols * rows);
-    for (const s of solids) {
-      const c0 = Math.max(0, Math.floor(s.x / cell) - gx0);
-      const r0 = Math.max(0, Math.floor(s.y / cell) - gy0);
-      const c1 = Math.min(cols - 1, Math.ceil((s.x + s.w) / cell) - 1 - gx0);
-      const r1 = Math.min(rows - 1, Math.ceil((s.y + s.h) / cell) - 1 - gy0);
-      for (let r = r0; r <= r1; r++) {
-        for (let c = c0; c <= c1; c++) {
-          blocked[r * cols + c] = 1;
-        }
-      }
-    }
+    // 1. Cluster nearby solids into independent local building islands FIRST!
+    // That way spread-out houses on a huge map never blow up a single global grid cap.
+    const islandGap = cell * 2;
+    const touches = (a, b) =>
+      a.x - islandGap <= b.x + b.w &&
+      b.x - islandGap <= a.x + a.w &&
+      a.y - islandGap <= b.y + b.h &&
+      b.y - islandGap <= a.y + a.h;
 
-    // Flood-fill outside air from the padded border
-    const outside = new Uint8Array(cols * rows);
-    const queue = [];
-    const pushIfAir = (c, r) => {
-      if (c < 0 || c >= cols || r < 0 || r >= rows) return;
-      const idx = r * cols + c;
-      if (blocked[idx] || outside[idx]) return;
-      outside[idx] = 1;
-      queue.push(idx);
-    };
-    for (let c = 0; c < cols; c++) {
-      pushIfAir(c, 0);
-      pushIfAir(c, rows - 1);
-    }
-    for (let r = 0; r < rows; r++) {
-      pushIfAir(0, r);
-      pushIfAir(cols - 1, r);
-    }
-    for (let head = 0; head < queue.length; head++) {
-      const idx = queue[head];
-      const c = idx % cols;
-      const r = (idx - c) / cols;
-      pushIfAir(c + 1, r);
-      pushIfAir(c - 1, r);
-      pushIfAir(c, r + 1);
-      pushIfAir(c, r - 1);
-    }
-
-    // Group enclosed interior cells into distinct house/room components
-    const visited = new Uint8Array(cols * rows);
-    const rooms = [];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const start = r * cols + c;
-        if (blocked[start] || outside[start] || visited[start]) continue;
-
-        const comp = [];
-        const q = [start];
-        visited[start] = 1;
-        let rMinX = Infinity, rMinY = Infinity, rMaxX = -Infinity, rMaxY = -Infinity;
-
-        for (let h = 0; h < q.length; h++) {
-          const idx = q[h];
-          const cc = idx % cols;
-          const rr = (idx - cc) / cols;
-          const wx = (gx0 + cc) * cell;
-          const wy = (gy0 + rr) * cell;
-          comp.push({ x: wx, y: wy, w: cell, h: cell });
-          if (wx < rMinX) rMinX = wx;
-          if (wy < rMinY) rMinY = wy;
-          if (wx + cell > rMaxX) rMaxX = wx + cell;
-          if (wy + cell > rMaxY) rMaxY = wy + cell;
-
-          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-          for (const [dc, dr] of dirs) {
-            const nc = cc + dc;
-            const nr = rr + dr;
-            if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
-            const nIdx = nr * cols + nc;
-            if (!blocked[nIdx] && !outside[nIdx] && !visited[nIdx]) {
-              visited[nIdx] = 1;
-              q.push(nIdx);
-            }
-          }
-        }
-
-        // Ignore tiny 1-cell slivers; only roof real rooms (>= 4 cells)
-        if (comp.length >= 4) {
-          rooms.push({
-            minX: rMinX,
-            minY: rMinY,
-            maxX: rMaxX,
-            maxY: rMaxY,
-            cells: comp,
-            alpha: 1,
-          });
-        }
-      }
-    }
-
-    if (rooms.length <= 1) {
-      return rooms.map((rm) => ({
-        ...rm,
-        subRooms: [{ minX: rm.minX, minY: rm.minY, maxX: rm.maxX, maxY: rm.maxY }],
-      }));
-    }
-
-    // Merge adjacent / connected rooms (sharing a wall or separated by <= 2 grid cells)
-    // into a single unified building so multi-room houses share one roof and fade together.
-    const connectGap = cell * 2;
-    const roomsAreConnected = (a, b) =>
-      a.minX - connectGap <= b.maxX &&
-      b.minX - connectGap <= a.maxX &&
-      a.minY - connectGap <= b.maxY &&
-      b.minY - connectGap <= a.maxY;
-
-    const merged = [];
-    const seen = new Uint8Array(rooms.length);
-    for (let i = 0; i < rooms.length; i++) {
-      if (seen[i]) continue;
-      seen[i] = 1;
-      const group = [rooms[i]];
+    const islands = [];
+    const seenSolid = new Uint8Array(solids.length);
+    for (let i = 0; i < solids.length; i++) {
+      if (seenSolid[i]) continue;
+      seenSolid[i] = 1;
+      const group = [solids[i]];
       for (let h = 0; h < group.length; h++) {
         const cur = group[h];
-        for (let j = 0; j < rooms.length; j++) {
-          if (seen[j]) continue;
-          if (roomsAreConnected(cur, rooms[j])) {
-            seen[j] = 1;
-            group.push(rooms[j]);
+        for (let j = 0; j < solids.length; j++) {
+          if (seenSolid[j]) continue;
+          if (touches(cur, solids[j])) {
+            seenSolid[j] = 1;
+            group.push(solids[j]);
+          }
+        }
+      }
+      if (group.length >= 2) islands.push(group);
+    }
+
+    const allBuildings = [];
+    for (const island of islands) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const s of island) {
+        if (s.x < minX) minX = s.x;
+        if (s.y < minY) minY = s.y;
+        if (s.x + s.w > maxX) maxX = s.x + s.w;
+        if (s.y + s.h > maxY) maxY = s.y + s.h;
+      }
+
+      const gx0 = Math.floor(minX / cell) - 1;
+      const gy0 = Math.floor(minY / cell) - 1;
+      const cols = Math.ceil(maxX / cell) - gx0 + 2;
+      const rows = Math.ceil(maxY / cell) - gy0 + 2;
+      if (cols <= 2 || rows <= 2 || cols * rows > 120000) continue;
+
+      const blocked = new Uint8Array(cols * rows);
+      for (const s of island) {
+        const c0 = Math.max(0, Math.floor(s.x / cell) - gx0);
+        const r0 = Math.max(0, Math.floor(s.y / cell) - gy0);
+        const c1 = Math.min(cols - 1, Math.ceil((s.x + s.w) / cell) - 1 - gx0);
+        const r1 = Math.min(rows - 1, Math.ceil((s.y + s.h) / cell) - 1 - gy0);
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            blocked[r * cols + c] = 1;
           }
         }
       }
 
+      // Flood-fill outside air from the padded border of this local island
+      const outside = new Uint8Array(cols * rows);
+      const queue = [];
+      const pushIfAir = (c, r) => {
+        if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+        const idx = r * cols + c;
+        if (blocked[idx] || outside[idx]) return;
+        outside[idx] = 1;
+        queue.push(idx);
+      };
+      for (let c = 0; c < cols; c++) {
+        pushIfAir(c, 0);
+        pushIfAir(c, rows - 1);
+      }
+      for (let r = 0; r < rows; r++) {
+        pushIfAir(0, r);
+        pushIfAir(cols - 1, r);
+      }
+      for (let head = 0; head < queue.length; head++) {
+        const idx = queue[head];
+        const c = idx % cols;
+        const r = (idx - c) / cols;
+        pushIfAir(c + 1, r);
+        pushIfAir(c - 1, r);
+        pushIfAir(c, r + 1);
+        pushIfAir(c, r - 1);
+      }
+
+      // Group enclosed interior cells into distinct room components
+      const visited = new Uint8Array(cols * rows);
+      const rooms = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const start = r * cols + c;
+          if (blocked[start] || outside[start] || visited[start]) continue;
+
+          const comp = [];
+          const q = [start];
+          visited[start] = 1;
+          let rMinX = Infinity, rMinY = Infinity, rMaxX = -Infinity, rMaxY = -Infinity;
+
+          for (let h = 0; h < q.length; h++) {
+            const idx = q[h];
+            const cc = idx % cols;
+            const rr = (idx - cc) / cols;
+            const wx = (gx0 + cc) * cell;
+            const wy = (gy0 + rr) * cell;
+            comp.push({ x: wx, y: wy, w: cell, h: cell });
+            if (wx < rMinX) rMinX = wx;
+            if (wy < rMinY) rMinY = wy;
+            if (wx + cell > rMaxX) rMaxX = wx + cell;
+            if (wy + cell > rMaxY) rMaxY = wy + cell;
+
+            const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (const [dc, dr] of dirs) {
+              const nc = cc + dc;
+              const nr = rr + dr;
+              if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+              const nIdx = nr * cols + nc;
+              if (!blocked[nIdx] && !outside[nIdx] && !visited[nIdx]) {
+                visited[nIdx] = 1;
+                q.push(nIdx);
+              }
+            }
+          }
+
+          // Ignore tiny 1-cell slivers; only roof real rooms (>= 4 cells)
+          if (comp.length >= 4) {
+            rooms.push({
+              minX: rMinX,
+              minY: rMinY,
+              maxX: rMaxX,
+              maxY: rMaxY,
+              cells: comp,
+              alpha: 1,
+            });
+          }
+        }
+      }
+
+      if (rooms.length === 0) continue;
+
+      // Merge adjacent rooms inside this island into one unified building
       let bMinX = Infinity, bMinY = Infinity, bMaxX = -Infinity, bMaxY = -Infinity;
       const allCells = [];
       const subRooms = [];
-      for (const rm of group) {
+      for (const rm of rooms) {
         if (rm.minX < bMinX) bMinX = rm.minX;
         if (rm.minY < bMinY) bMinY = rm.minY;
         if (rm.maxX > bMaxX) bMaxX = rm.maxX;
@@ -931,7 +953,7 @@ function initGame(canvas, callbacks) {
         for (const c of rm.cells) allCells.push(c);
       }
 
-      merged.push({
+      allBuildings.push({
         minX: bMinX,
         minY: bMinY,
         maxX: bMaxX,
@@ -942,7 +964,7 @@ function initGame(canvas, callbacks) {
       });
     }
 
-    return merged;
+    return allBuildings;
   }
 
   function buildCliffCache(cliffs) {
@@ -1109,6 +1131,9 @@ function initGame(canvas, callbacks) {
     const ponds = (data.ponds || []).map((p) => ({ ...p }));
     const fences = (data.fences || []).map((f) => ({ ...f }));
     const plates = (data.plates || []).map((pl) => ({ ...pl, pressed: false, pressAnim: 0 }));
+    const lilyPiles = (data.lilyPiles || []).map((lp) => ({ ...lp, remaining: lp.count || 4, pop: 0 }));
+    const trees = (data.trees || []).map((tr) => ({ ...tr }));
+    const darkZones = (data.darkZones || []).map((dz) => ({ ...dz }));
     return {
       spawn: { x: data.spawn.x, y: data.spawn.y },
       boxes: data.boxes.map((b) => ({ ...b, opened: false, pop: 0 })),
@@ -1122,6 +1147,10 @@ function initGame(canvas, callbacks) {
       ponds,
       fences,
       plates,
+      lilyPiles,
+      trees,
+      darkZones,
+      placedLilies: [],
       cliffCache: buildCliffCache(cliffs),
       pondCache: buildPondCache(ponds),
       rooms: detectRooms(walls, blocks, doors),
@@ -1145,7 +1174,10 @@ function initGame(canvas, callbacks) {
       levelData.cliffs.length +
       levelData.ponds.length +
       levelData.fences.length +
-      levelData.plates.length
+      levelData.plates.length +
+      levelData.lilyPiles.length +
+      levelData.trees.length +
+      levelData.darkZones.length
     );
   }
 
@@ -1172,6 +1204,7 @@ function initGame(canvas, callbacks) {
     activeTool: null,
     flashlightOn: false,
     swingTimer: 0,
+    carryingLily: false,
   };
 
   // Boy companion (exact same rig & proportions, follows her around!)
@@ -1194,6 +1227,7 @@ function initGame(canvas, callbacks) {
     activeTool: null,
     flashlightOn: false,
     swingTimer: 0,
+    carryingLily: false,
   };
 
   const dustPuffs = [];
@@ -1227,7 +1261,7 @@ function initGame(canvas, callbacks) {
   let dragAction = null; // pan | move | draw | marquee | resize
   let hoverHandleCursor = null;
 
-  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff", "pond", "fence", "plate"]);
+  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff", "pond", "fence", "plate", "dark_zone"]);
 
   function getSelectionResizeBox() {
     if (selectedRefs.length === 0) return null;
@@ -1488,6 +1522,7 @@ function initGame(canvas, callbacks) {
     companion.cheerPhase = 0;
     heartSpawnTimer = 0;
     hintIndex = 0;
+    state.carryingLily = false;
     dustPuffs.length = 0;
     hearts.length = 0;
   }
@@ -1555,6 +1590,9 @@ function initGame(canvas, callbacks) {
     if (kind === "pond") return levelData.ponds;
     if (kind === "fence") return levelData.fences;
     if (kind === "plate") return levelData.plates;
+    if (kind === "lily_pile") return levelData.lilyPiles;
+    if (kind === "tree") return levelData.trees;
+    if (kind === "dark_zone") return levelData.darkZones;
     return null;
   }
 
@@ -1573,6 +1611,8 @@ function initGame(canvas, callbacks) {
     if (!ref || !obj) return null;
     if (ref.kind === "box") return { x: obj.x - 26, y: obj.y - 26, w: 52, h: 48 };
     if (ref.kind === "note") return { x: obj.x - 22, y: obj.y - 14, w: 44, h: 32 };
+    if (ref.kind === "lily_pile") return { x: obj.x - 26, y: obj.y - 22, w: 52, h: 44 };
+    if (ref.kind === "tree") return { x: obj.x - 20, y: obj.y - 14, w: 40, h: 28 };
     if (ref.kind === "spawn") return { x: obj.x - 24, y: obj.y - 24, w: 48, h: 48 };
     return { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
   }
@@ -1597,6 +1637,9 @@ function initGame(canvas, callbacks) {
     for (const c of levelData.crates) check("crate", c.id, c);
     for (const bx of levelData.boxes) check("box", bx.id, bx);
     for (const n of levelData.notes) check("note", n.id, n);
+    for (const lp of levelData.lilyPiles) check("lily_pile", lp.id, lp);
+    for (const tr of levelData.trees) check("tree", tr.id, tr);
+    for (const dz of levelData.darkZones) check("dark_zone", dz.id, dz);
     check("spawn", "spawn", levelData.spawn);
     return hits;
   }
@@ -1613,6 +1656,24 @@ function initGame(canvas, callbacks) {
       const n = levelData.notes[i];
       if (wx >= n.x - 24 && wx <= n.x + 24 && wy >= n.y - 16 && wy <= n.y + 20) {
         return { kind: "note", id: n.id, obj: n };
+      }
+    }
+    for (let i = levelData.lilyPiles.length - 1; i >= 0; i--) {
+      const lp = levelData.lilyPiles[i];
+      if (wx >= lp.x - 26 && wx <= lp.x + 26 && wy >= lp.y - 22 && wy <= lp.y + 22) {
+        return { kind: "lily_pile", id: lp.id, obj: lp };
+      }
+    }
+    for (let i = levelData.trees.length - 1; i >= 0; i--) {
+      const tr = levelData.trees[i];
+      if (wx >= tr.x - 22 && wx <= tr.x + 22 && wy >= tr.y - 16 && wy <= tr.y + 16) {
+        return { kind: "tree", id: tr.id, obj: tr };
+      }
+    }
+    for (let i = levelData.darkZones.length - 1; i >= 0; i--) {
+      const dz = levelData.darkZones[i];
+      if (wx >= dz.x && wx <= dz.x + dz.w && wy >= dz.y && wy <= dz.y + dz.h) {
+        return { kind: "dark_zone", id: dz.id, obj: dz };
       }
     }
     // Check crates
@@ -1872,6 +1933,7 @@ function initGame(canvas, callbacks) {
       for (const c of scData.crates) expand(c.x, c.y, c.w, c.h);
       for (const bx of scData.boxes) expand(bx.x - 24, bx.y - 24, 48, 48);
       for (const n of scData.notes) expand(n.x - 20, n.y - 16, 40, 32);
+      for (const tr of scData.trees || []) expand(tr.x - 40, tr.y - 80, 80, 100);
 
       const pad = 40;
       const spanX = Math.max(120, maxX - minX + pad * 2);
@@ -1927,6 +1989,12 @@ function initGame(canvas, callbacks) {
         tctx.fillRect(px - 4, py - 4, 8, 8);
         tctx.fillStyle = "#D1193E";
         tctx.fillRect(px - 1, py - 4, 2, 8);
+      }
+      tctx.fillStyle = THEME.pondWater;
+      for (const tr of scData.trees || []) {
+        tctx.beginPath();
+        tctx.arc(tx(tr.x), ty(tr.y - 24), Math.max(4, 28 * scale), 0, Math.PI * 2);
+        tctx.fill();
       }
       tctx.fillStyle = "#1E8E5A";
       tctx.beginPath();
@@ -2526,6 +2594,51 @@ function initGame(canvas, callbacks) {
     return false;
   }
 
+  function isPointInPond(px, py) {
+    for (const p of runtime.ponds) {
+      if (px >= p.x + 4 && px <= p.x + p.w - 4 && py >= p.y + 4 && py <= p.y + p.h - 4) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isPointOnLily(px, py) {
+    for (const l of runtime.placedLilies) {
+      // Seamless walkable ellipse sized to connect cleanly on the 44x36 lily grid!
+      const nx = (px - l.x) / 28;
+      const ny = (py - l.y) / 23;
+      if (nx * nx + ny * ny <= 1) return true;
+    }
+    return false;
+  }
+
+  function getLilyPlacePoint() {
+    const rawX = state.x + Math.cos(state.facingAngle) * 46;
+    const rawY = state.y + Math.sin(state.facingAngle) * 42;
+    // Snap cleanly to a uniform 44x36 stepping-stone grid so placed lily pads form a walkable bridge!
+    const gx = 44;
+    const gy = 36;
+    return {
+      x: Math.round(rawX / gx) * gx,
+      y: Math.round(rawY / gy) * gy,
+    };
+  }
+
+  function findNearestLilyPile() {
+    let best = null;
+    let bestDist = 78;
+    for (const lp of runtime.lilyPiles) {
+      if (lp.remaining <= 0) continue;
+      const d = Math.hypot(lp.x - state.x, lp.y - state.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = lp;
+      }
+    }
+    return best;
+  }
+
   function findClosestInteractTarget() {
     let best = null;
     let bestDist = Infinity;
@@ -2576,6 +2689,29 @@ function initGame(canvas, callbacks) {
 
   function triggerInteract() {
     if (callbacks.onCloseDialogIfOpen && callbacks.onCloseDialogIfOpen()) {
+      return;
+    }
+
+    // If carrying a lily pad, pressing E places it ONLY inside a water area!
+    if (state.carryingLily) {
+      const spot = getLilyPlacePoint();
+      if (isPointInPond(spot.x, spot.y)) {
+        runtime.placedLilies.push({ x: spot.x, y: spot.y, r: 30, pop: 1 });
+        state.carryingLily = false;
+        spawnToolBurst(spot.x, spot.y, THEME.cream, 10);
+      } else if (callbacks.onShowDialog) {
+        callbacks.onShowDialog("Lily Pad", "Walk up to the pond edge to place this lily pad on the water.");
+      }
+      return;
+    }
+
+    // Pick up a lily pad from a nearby pile
+    const nearPile = findNearestLilyPile();
+    if (nearPile) {
+      nearPile.remaining--;
+      nearPile.pop = 1;
+      state.carryingLily = true;
+      spawnDust(nearPile.x, nearPile.y, 6);
       return;
     }
 
@@ -2945,7 +3081,7 @@ function initGame(canvas, callbacks) {
       return;
     }
 
-    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "locked_door" || editorTool === "sliding_door" || editorTool === "cliff" || editorTool === "pond" || editorTool === "fence") {
+    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "locked_door" || editorTool === "sliding_door" || editorTool === "cliff" || editorTool === "pond" || editorTool === "fence" || editorTool === "dark_zone") {
       dragAction = {
         type: "draw",
         tool: editorTool,
@@ -2963,6 +3099,24 @@ function initGame(canvas, callbacks) {
       const pl = { id: generateId("plate"), x: snapVal(wx - 26, free), y: snapVal(wy - 26, free), w: 52, h: 52 };
       levelData.plates.push(pl);
       setSingleSelection({ kind: "plate", id: pl.id });
+      commitLevelChange();
+      return;
+    }
+
+    if (editorTool === "lily_pile") {
+      pushUndo();
+      const lp = { id: generateId("lily"), x: wx, y: wy, count: 4 };
+      levelData.lilyPiles.push(lp);
+      setSingleSelection({ kind: "lily_pile", id: lp.id });
+      commitLevelChange();
+      return;
+    }
+
+    if (editorTool === "tree") {
+      pushUndo();
+      const tr = { id: generateId("tree"), x: wx, y: wy };
+      levelData.trees.push(tr);
+      setSingleSelection({ kind: "tree", id: tr.id });
       commitLevelChange();
       return;
     }
@@ -3369,7 +3523,7 @@ function initGame(canvas, callbacks) {
 
     const jumping = !actor.isGrounded;
     const cheering = actor.cheerTimer > 0;
-    const armsUp = jumping || cheering;
+    const armsUp = jumping || cheering || actor.carryingLily;
     const cheerWave = cheering ? Math.sin(actor.cheerPhase) * 0.32 : 0;
     const toolSwing =
       palette === GIRL_PALETTE && state.swingTimer > 0
@@ -4074,19 +4228,31 @@ function initGame(canvas, callbacks) {
           d.openAmt += (targetOpen - d.openAmt) * (1 - Math.exp(-10 * dt));
         }
 
-        // Solid obstacle list for crate pushing and player collisions
-        // Cliffs use their real ground footprint (cl.y..cl.y+cl.h) so characters can walk
-        // behind the raised top edge of south cliffs (occluded by the foreground cliff pass!),
-        // while sub-stepped movement prevents ever tunneling through cliff sides when sprinting.
+        // Solid obstacle list (ponds checked per-step so players can step ONLY onto lily pads!)
+        const treeColliders = runtime.trees.map((tr) => ({
+          x: tr.x - 16,
+          y: tr.y - 10,
+          w: 32,
+          h: 22,
+        }));
         const solidObstacles = [
           ...runtime.walls,
           ...runtime.cliffs,
-          ...runtime.ponds,
           ...runtime.fences,
+          ...treeColliders,
           ...runtime.ribbons.filter((r) => !r.cut),
           ...runtime.blocks.filter((b) => !b.broken),
           ...runtime.doors.filter((d) => d.openAmt < 0.45),
         ];
+
+        const isBlockedByWater = (tx, ty) => {
+          // Check only her center foot point so she can walk right up to the shoreline
+          // and step smoothly onto grid-snapped lily pads with zero edge snagging!
+          const footX = tx;
+          const footY = ty + 10;
+          if (!isPointInPond(footX, footY)) return false;
+          return !isPointOnLily(footX, footY);
+        };
 
         // Sub-stepped movement prevents tunneling through thin walls/cliffs when sprinting!
         const totalDX = state.vx * dt;
@@ -4098,8 +4264,14 @@ function initGame(canvas, callbacks) {
         const stepDT = dt / subSteps;
 
         for (let step = 0; step < subSteps; step++) {
-          state.x += stepDX;
-          state.y += stepDY;
+          const prevX = state.x;
+          const prevY = state.y;
+
+          // Step X and Y with strict water-vs-lilypad safety check
+          const nextX = prevX + stepDX;
+          const nextY = prevY + stepDY;
+          if (!isBlockedByWater(nextX, prevY)) state.x = nextX;
+          if (!isBlockedByWater(state.x, nextY)) state.y = nextY;
 
           // Non-inverted capped pushable crates
           for (const crate of runtime.crates) {
@@ -4231,8 +4403,8 @@ function initGame(canvas, callbacks) {
           companion.walkCycle += 2.2 * dt;
         }
 
-        // Companion collides with walls, cliffs, ribbons, blocks, and crates just like the player
-        for (const rect of [...solidObstacles, ...runtime.crates]) {
+        // Companion collides with walls, cliffs, ponds, fences, ribbons, blocks, and crates just like the player
+        for (const rect of [...solidObstacles, ...runtime.ponds, ...runtime.crates]) {
           const res = resolveCircleRect(companion.x, companion.y, PLAYER_RADIUS, rect);
           companion.x = res.x;
           companion.y = res.y;
@@ -4617,6 +4789,55 @@ function initGame(canvas, callbacks) {
         ctx.roundRect(pl.x + pl.w * 0.3, pl.y + pl.h * 0.3, pl.w * 0.4, pl.h * 0.4, 3);
         ctx.fill();
         ctx.globalAlpha = 1;
+      }
+    }
+
+    // Placed lily pads floating smoothly on the pond (walkable!)
+    const drawLilyPad = (lx, ly, scale = 1, alpha = 1) => {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      // Soft water shadow underneath pad
+      ctx.fillStyle = "rgba(122, 24, 46, 0.14)";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 28, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cream notched pad
+      ctx.fillStyle = THEME.cream;
+      ctx.strokeStyle = THEME.concrete;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 27, 21, 0, 0.25, Math.PI * 2 - 0.25);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Tiny brand-red lotus blossom + yellow center
+      ctx.fillStyle = THEME.red;
+      ctx.beginPath();
+      ctx.arc(-6, -5, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = THEME.yellow;
+      ctx.beginPath();
+      ctx.arc(-6, -5, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    if (runtime.placedLilies.length > 0) {
+      for (const l of runtime.placedLilies) {
+        if (l.pop > 0) l.pop = Math.max(0, l.pop - 0.08);
+        const bob = Math.sin(promptPhase * 2.4 + l.x * 0.05) * 1.8;
+        drawLilyPad(l.x, l.y + bob, 1 + l.pop * 0.18, 1);
+      }
+    }
+
+    // Translucent placement preview when carrying a lily pad near the pond
+    if (!isEditing() && state.carryingLily) {
+      const spot = getLilyPlacePoint();
+      if (isPointInPond(spot.x, spot.y)) {
+        drawLilyPad(spot.x, spot.y, 0.96, 0.55);
       }
     }
 
@@ -5195,6 +5416,15 @@ function initGame(canvas, callbacks) {
       const sortY = isOpening ? -100000 : isVertical ? d.y + 1 : d.y + d.h;
       drawList.push({ y: sortY, type: "door", obj: d });
     }
+    for (const lp of runtime.lilyPiles) {
+      if (lp.pop > 0) lp.pop = Math.max(0, lp.pop - 0.08);
+      drawList.push({ y: lp.y + 12, type: "lily_pile", obj: lp });
+    }
+    for (const tr of runtime.trees) {
+      if (isRectVisible(tr.x - 64, tr.y - 130, 128, 150)) {
+        drawList.push({ y: tr.y + 12, type: "tree", obj: tr });
+      }
+    }
     for (const b of runtime.boxes) drawList.push({ y: b.y + 12, type: "box", obj: b });
     for (const n of runtime.notes) drawList.push({ y: n.y + 10, type: "note", obj: n });
     for (const c of runtime.crates) drawList.push({ y: c.y + c.h, type: "crate", obj: c });
@@ -5240,8 +5470,151 @@ function initGame(canvas, callbacks) {
         ctx.roundRect(cr.x + 6, cr.y + 6, cr.w - 12, cr.h - 16, 4);
         ctx.fill();
         ctx.globalAlpha = 1;
+      } else if (entry.type === "lily_pile") {
+        const lp = entry.obj;
+        const shown = Math.max(0, lp.remaining);
+        if (shown > 0) {
+          for (let s = 0; s < Math.min(4, shown); s++) {
+            drawLilyPad(lp.x, lp.y + 8 - s * 6, 0.92 + lp.pop * 0.12, 1);
+          }
+        } else {
+          // Subtle empty pile outline on the ground
+          ctx.save();
+          ctx.strokeStyle = THEME.concrete;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.ellipse(lp.x, lp.y + 6, 22, 15, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (isEditing()) {
+          ctx.save();
+          ctx.fillStyle = "rgba(43, 22, 31, 0.85)";
+          ctx.font = "700 12px 'Patrick Hand', cursive";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(`lily x${shown}`, lp.x, lp.y - 30);
+          ctx.restore();
+        }
+      } else if (entry.type === "tree") {
+        const tr = entry.obj;
+        const sway = Math.sin(promptPhase * 1.4 + tr.x * 0.03) * 2.5;
+        const tx = tr.x;
+        const ty = tr.y;
+
+        // Subtle flat ground shadow
+        ctx.fillStyle = "rgba(122, 24, 46, 0.14)";
+        ctx.beginPath();
+        ctx.ellipse(tx, ty + 14, 72, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.globalAlpha = 1;
+        // Scale the entire storybook tree bigger & taller around its trunk base (no fade behind!)
+        ctx.translate(tx, ty);
+        ctx.scale(1.65, 1.85);
+
+        const fillPuff = (x, y, r) => {
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        };
+
+        // 1. Back lower foliage cloud (solid individual circles — zero triangle cutouts!)
+        ctx.fillStyle = THEME.concrete;
+        const backPuffs = [
+          [-48, -74, 24],
+          [-28, -64, 22],
+          [26, -66, 24],
+          [44, -68, 22],
+          [52, -84, 20],
+          [-42, -108, 20],
+          [-18, -120, 22],
+          [4, -124, 22],
+          [26, -118, 22],
+          [44, -104, 20],
+        ];
+        for (const [bx, by, br] of backPuffs) {
+          fillPuff(bx + sway * 0.7, by, br);
+        }
+
+        // 2. Solid 100% opaque branching trunk (Y-split into 3 limbs reaching right into the canopy)
+        ctx.fillStyle = THEME.concreteDark;
+        ctx.beginPath();
+        ctx.roundRect(-10, -56, 20, 66, 6);
+        ctx.fill();
+        ctx.lineCap = "round";
+        ctx.strokeStyle = THEME.concreteDark;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(-2, -42);
+        ctx.lineTo(-34 + sway * 0.35, -76);
+        ctx.stroke();
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.moveTo(0, -44);
+        ctx.lineTo(-4 + sway * 0.45, -88);
+        ctx.stroke();
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(2, -44);
+        ctx.lineTo(38 + sway * 0.35, -78);
+        ctx.stroke();
+
+        // 3. Bigger front puffy white/cream foliage crown (covers back cloud cleanly, zero triangle mask!)
+        ctx.fillStyle = THEME.cream;
+        const frontPuffs = [
+          [-50, -90, 27],
+          [-34, -108, 26],
+          [-14, -122, 29],
+          [8, -122, 28],
+          [28, -114, 28],
+          [46, -98, 26],
+          [50, -86, 24],
+          [-30, -84, 26],
+          [-2, -94, 34],
+          [26, -84, 27],
+          [-18, -102, 28],
+          [18, -100, 28],
+        ];
+        for (const [fx, fy, fr] of frontPuffs) {
+          fillPuff(fx + sway, fy, fr);
+        }
+
+        // 4. Tiny paired flat leaf accents
+        const drawLeafPair = (lx, ly, sc = 1) => {
+          ctx.fillStyle = THEME.concrete;
+          ctx.save();
+          ctx.translate(lx + sway, ly);
+          ctx.scale(sc, sc);
+          ctx.beginPath();
+          ctx.ellipse(-5, 0, 6.5, 3.2, -0.55, 0, Math.PI * 2);
+          ctx.ellipse(5, 0, 6.5, 3.2, 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+        drawLeafPair(-22, -106, 0.92);
+        drawLeafPair(22, -98, 0.86);
+        drawLeafPair(-40, -86, 0.78);
+        drawLeafPair(2, -118, 0.8);
+        drawLeafPair(36, -86, 0.74);
+
+        ctx.restore();
       } else if (entry.type === "player") {
         drawChibi(state, GIRL_PALETTE);
+        if (state.carryingLily) {
+          const speed = Math.hypot(state.vx, state.vy);
+          const speedRatio = Math.min(speed / RUN_SPEED, 1);
+          const isMoving = speed > 10;
+          const bob =
+            state.isGrounded && isMoving
+              ? Math.abs(Math.sin(state.walkCycle)) * (4 + speedRatio * 5.5)
+              : state.isGrounded
+                ? Math.sin(state.walkCycle) * 1.3
+                : 0;
+          drawLilyPad(state.x, state.y - 54 - bob - state.z * 0.65, 0.78, 1);
+        }
         drawCliffsPass(state);
       } else {
         drawChibi(companion, BOY_PALETTE);
@@ -5251,6 +5624,99 @@ function initGame(canvas, callbacks) {
 
     // Flush any remaining walls that sit in front of everything
     flushWallsUpTo(Infinity);
+
+    // Dark Room zones drawn BELOW roofs & feathered at the edges so they blend smoothly into rooms!
+    if (runtime.darkZones.length > 0 && !isEditing()) {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      if (lightCanvas.width !== cw || lightCanvas.height !== ch) {
+        lightCanvas.width = cw;
+        lightCanvas.height = ch;
+      }
+      const z = activeZoom();
+      const camX = activeCamX();
+      const camY = activeCamY();
+
+      lightCtx.setTransform(1, 0, 0, 1, 0, 0);
+      lightCtx.clearRect(0, 0, cw, ch);
+      lightCtx.globalCompositeOperation = "source-over";
+      // Soft feathered edge transition around all 4 sides of each dark zone!
+      lightCtx.filter = `blur(${Math.max(6, Math.round(14 * z * dpr))}px)`;
+      lightCtx.fillStyle = "rgba(26, 16, 22, 0.96)";
+      lightCtx.beginPath();
+      for (const dz of runtime.darkZones) {
+        const sx = ((dz.x - camX) * z + width / 2) * dpr;
+        const sy = ((dz.y - camY) * z + height / 2) * dpr;
+        lightCtx.rect(sx, sy, dz.w * z * dpr, dz.h * z * dpr);
+      }
+      lightCtx.fill("nonzero");
+
+      // Punch soft light hole out of darkness (small dim aura always, big beam when Flashlight is ON!)
+      const px = ((state.x - camX) * z + width / 2) * dpr;
+      const py = ((state.y - 8 - camY) * z + height / 2) * dpr;
+      lightCtx.globalCompositeOperation = "destination-out";
+      lightCtx.filter = `blur(${Math.max(4, Math.round(16 * z * dpr))}px)`;
+      lightCtx.fillStyle = "#FFFFFF";
+      lightCtx.beginPath();
+      if (state.flashlightOn) {
+        const haloR = 72 * z * dpr;
+        const coneLen = 320 * z * dpr;
+        const halfSpread = 0.38;
+        const angle = state.facingAngle;
+        lightCtx.arc(px, py, haloR, 0, Math.PI * 2);
+        lightCtx.moveTo(px, py);
+        lightCtx.arc(px, py, coneLen, angle - halfSpread, angle + halfSpread);
+      } else {
+        lightCtx.arc(px, py, 28 * z * dpr, 0, Math.PI * 2);
+      }
+      lightCtx.closePath();
+      lightCtx.fill();
+      lightCtx.filter = "none";
+      lightCtx.globalCompositeOperation = "source-over";
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(lightCanvas, 0, 0);
+      ctx.restore();
+
+      // Re-draw ONLY perimeter walls, concrete blocks, and doors lying along a dark zone's edge ON TOP
+      // (interior walls, blocks, and doors that merely touch an edge stay hidden under the darkness!)
+      const edgeOuter = 36;
+      const edgeInner = 28;
+      const edgeSpanPad = 24;
+      const isOnDarkEdge = (r) => {
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        for (const dz of runtime.darkZones) {
+          const overlapsY = r.y < dz.y + dz.h + edgeSpanPad && r.y + r.h > dz.y - edgeSpanPad;
+          const overlapsX = r.x < dz.x + dz.w + edgeSpanPad && r.x + r.w > dz.x - edgeSpanPad;
+          const onLeft = overlapsY && r.x >= dz.x - edgeOuter && r.x + r.w <= dz.x + edgeInner;
+          const onRight = overlapsY && r.x >= dz.x + dz.w - edgeInner && r.x + r.w <= dz.x + dz.w + edgeOuter;
+          const onTop = overlapsX && r.y >= dz.y - edgeOuter && r.y + r.h <= dz.y + edgeInner;
+          const onBottom = overlapsX && r.y >= dz.y + dz.h - edgeInner && r.y + r.h <= dz.y + dz.h + edgeOuter;
+          if (!onLeft && !onRight && !onTop && !onBottom) continue;
+          // Ignore items sitting along an internal seam completely inside another dark zone
+          const hiddenInOther = runtime.darkZones.some(
+            (other) =>
+              other !== dz &&
+              cx > other.x + 12 &&
+              cx < other.x + other.w - 12 &&
+              cy > other.y + 12 &&
+              cy < other.y + other.h - 12
+          );
+          if (!hiddenInOther) return true;
+        }
+        return false;
+      };
+      const outerDarkWalls = allWallRects.filter(isOnDarkEdge);
+      if (outerDarkWalls.length > 0) {
+        drawMergedWallBatch(outerDarkWalls);
+      }
+      const outerDarkDoors = runtime.doors.filter(isOnDarkEdge);
+      for (const d of outerDarkDoors) {
+        drawDoor(d);
+      }
+    }
 
     // Orientation-aware intersecting cross-gable roofs (matching RPG / sketch style):
     // - Shared building alpha keeps all connected wings fading & lowering together
@@ -5507,6 +5973,27 @@ function initGame(canvas, callbacks) {
       }
     }
 
+    // Dark Room zone preview (Edit Mode only — Play Mode renders below roofs & outer walls above!)
+    if (runtime.darkZones.length > 0 && isEditing()) {
+      ctx.save();
+      for (const dz of runtime.darkZones) {
+        if (!isRectVisible(dz.x, dz.y, dz.w, dz.h)) continue;
+        ctx.fillStyle = "rgba(35, 28, 32, 0.34)";
+        ctx.fillRect(dz.x, dz.y, dz.w, dz.h);
+        ctx.strokeStyle = THEME.yellow;
+        ctx.lineWidth = 2.5 / curZoom;
+        ctx.setLineDash([8 / curZoom, 6 / curZoom]);
+        ctx.strokeRect(dz.x, dz.y, dz.w, dz.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = THEME.yellow;
+        ctx.font = `700 ${Math.round(14 / Math.min(curZoom, 1))}px 'Patrick Hand', cursive`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("dark", dz.x + dz.w / 2, dz.y + dz.h / 2);
+      }
+      ctx.restore();
+    }
+
     // Floating hearts from hidden F love interaction
     for (const h of hearts) {
       const progress = h.life / h.maxLife;
@@ -5524,8 +6011,16 @@ function initGame(canvas, callbacks) {
         const nearRibbon = findNearestRibbon();
         const nearBlock = findNearestBlock();
         const nearLocked = findNearestLockedDoor();
+        const nearPile = !state.carryingLily ? findNearestLilyPile() : null;
         const target = findClosestInteractTarget();
-        if (nearRibbon) {
+        if (state.carryingLily) {
+          const spot = getLilyPlacePoint();
+          if (isPointInPond(spot.x, spot.y)) {
+            drawPromptE(spot.x, spot.y - 30);
+          }
+        } else if (nearPile) {
+          drawPromptE(nearPile.x, nearPile.y - 42);
+        } else if (nearRibbon) {
           drawPromptE(nearRibbon.x + nearRibbon.w / 2, nearRibbon.y - 18);
         } else if (nearBlock) {
           drawPromptE(nearBlock.x + nearBlock.w / 2, nearBlock.y - 18);
