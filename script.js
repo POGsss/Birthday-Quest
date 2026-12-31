@@ -168,6 +168,8 @@ const DEFAULT_LEVEL = {
     { id: "cliff_my8xhcs7_pxnd", x: 2500, y: -1500, w: 100, h: 300, level: 1 },
   ],
   ponds: [],
+  fences: [],
+  plates: [],
 };
 
 function sanitizeLevelData(raw) {
@@ -228,6 +230,7 @@ function sanitizeLevelData(raw) {
       w: posNum(d.w, 40),
       h: posNum(d.h, 20),
       locked: Boolean(d.locked),
+      sliding: Boolean(d.sliding),
     })),
     cliffs: arr(raw && raw.cliffs).map((c, i) => ({
       id: typeof c.id === "string" && c.id ? c.id : `cliff_${i}_${Date.now()}`,
@@ -243,6 +246,20 @@ function sanitizeLevelData(raw) {
       y: num(p.y, 0),
       w: posNum(p.w, 120),
       h: posNum(p.h, 100),
+    })),
+    fences: arr(raw && raw.fences).map((f, i) => ({
+      id: typeof f.id === "string" && f.id ? f.id : `fence_${i}_${Date.now()}`,
+      x: num(f.x, 0),
+      y: num(f.y, 0),
+      w: posNum(f.w, 80),
+      h: posNum(f.h, 20),
+    })),
+    plates: arr(raw && raw.plates).map((pl, i) => ({
+      id: typeof pl.id === "string" && pl.id ? pl.id : `plate_${i}_${Date.now()}`,
+      x: num(pl.x, 0),
+      y: num(pl.y, 0),
+      w: posNum(pl.w, 52),
+      h: posNum(pl.h, 52),
     })),
   };
 }
@@ -1082,9 +1099,16 @@ function initGame(canvas, callbacks) {
     const walls = data.walls.map((w) => ({ ...w }));
     const ribbons = data.ribbons.map((r) => ({ ...r, cut: false }));
     const blocks = data.blocks.map((b) => ({ ...b, broken: false }));
-    const doors = (data.doors || []).map((d) => ({ ...d, locked: Boolean(d.locked), openAmt: 0 }));
+    const doors = (data.doors || []).map((d) => ({
+      ...d,
+      locked: Boolean(d.locked),
+      sliding: Boolean(d.sliding),
+      openAmt: 0,
+    }));
     const cliffs = (data.cliffs || []).map((c) => ({ ...c }));
     const ponds = (data.ponds || []).map((p) => ({ ...p }));
+    const fences = (data.fences || []).map((f) => ({ ...f }));
+    const plates = (data.plates || []).map((pl) => ({ ...pl, pressed: false, pressAnim: 0 }));
     return {
       spawn: { x: data.spawn.x, y: data.spawn.y },
       boxes: data.boxes.map((b) => ({ ...b, opened: false, pop: 0 })),
@@ -1096,6 +1120,8 @@ function initGame(canvas, callbacks) {
       doors,
       cliffs,
       ponds,
+      fences,
+      plates,
       cliffCache: buildCliffCache(cliffs),
       pondCache: buildPondCache(ponds),
       rooms: detectRooms(walls, blocks, doors),
@@ -1117,7 +1143,9 @@ function initGame(canvas, callbacks) {
       levelData.blocks.length +
       levelData.doors.length +
       levelData.cliffs.length +
-      levelData.ponds.length
+      levelData.ponds.length +
+      levelData.fences.length +
+      levelData.plates.length
     );
   }
 
@@ -1199,7 +1227,7 @@ function initGame(canvas, callbacks) {
   let dragAction = null; // pan | move | draw | marquee | resize
   let hoverHandleCursor = null;
 
-  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff", "pond"]);
+  const RESIZABLE_KINDS = new Set(["wall", "block", "ribbon", "door", "crate", "cliff", "pond", "fence", "plate"]);
 
   function getSelectionResizeBox() {
     if (selectedRefs.length === 0) return null;
@@ -1373,16 +1401,16 @@ function initGame(canvas, callbacks) {
     redoStack.length = 0;
   }
 
-  // Automatically merge any 2 touching/overlapping walls that share the same axis & thickness
-  // into 1 single continuous wall object.
-  function mergeAdjacentWalls(walls) {
+  // Automatically merge any 2 touching/overlapping linear objects (walls, fences, ribbons)
+  // that share the same axis & thickness into 1 single continuous object.
+  function mergeAdjacentWalls(list, kind = "wall") {
     let changed = true;
     while (changed) {
       changed = false;
-      for (let i = 0; i < walls.length && !changed; i++) {
-        for (let j = i + 1; j < walls.length; j++) {
-          const a = walls[i];
-          const b = walls[j];
+      for (let i = 0; i < list.length && !changed; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i];
+          const b = list[j];
           const sameVert = a.x === b.x && a.w === b.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
           const sameHoriz = a.y === b.y && a.h === b.h && a.x <= b.x + b.w && b.x <= a.x + a.w;
           if (sameVert || sameHoriz) {
@@ -1394,8 +1422,8 @@ function initGame(canvas, callbacks) {
             a.y = minY;
             a.w = maxX - minX;
             a.h = maxY - minY;
-            walls.splice(j, 1);
-            if (selectedRef && selectedRef.kind === "wall" && selectedRef.id === b.id) {
+            list.splice(j, 1);
+            if (selectedRef && selectedRef.kind === kind && selectedRef.id === b.id) {
               selectedRef.id = a.id;
             }
             changed = true;
@@ -1407,7 +1435,9 @@ function initGame(canvas, callbacks) {
   }
 
   function commitLevelChange() {
-    mergeAdjacentWalls(levelData.walls);
+    mergeAdjacentWalls(levelData.walls, "wall");
+    mergeAdjacentWalls(levelData.fences, "fence");
+    mergeAdjacentWalls(levelData.ribbons, "ribbon");
     const active = getActiveScene();
     if (active) {
       active.data = cloneLevelData(levelData);
@@ -1523,6 +1553,8 @@ function initGame(canvas, callbacks) {
     if (kind === "door") return levelData.doors;
     if (kind === "cliff") return levelData.cliffs;
     if (kind === "pond") return levelData.ponds;
+    if (kind === "fence") return levelData.fences;
+    if (kind === "plate") return levelData.plates;
     return null;
   }
 
@@ -1560,6 +1592,8 @@ function initGame(canvas, callbacks) {
     for (const d of levelData.doors) check("door", d.id, d);
     for (const cl of levelData.cliffs) check("cliff", cl.id, cl);
     for (const pd of levelData.ponds) check("pond", pd.id, pd);
+    for (const f of levelData.fences) check("fence", f.id, f);
+    for (const pl of levelData.plates) check("plate", pl.id, pl);
     for (const c of levelData.crates) check("crate", c.id, c);
     for (const bx of levelData.boxes) check("box", bx.id, bx);
     for (const n of levelData.notes) check("note", n.id, n);
@@ -1626,6 +1660,20 @@ function initGame(canvas, callbacks) {
       const pd = levelData.ponds[i];
       if (wx >= pd.x && wx <= pd.x + pd.w && wy >= pd.y && wy <= pd.y + pd.h) {
         return { kind: "pond", id: pd.id, obj: pd };
+      }
+    }
+    // Check fences
+    for (let i = levelData.fences.length - 1; i >= 0; i--) {
+      const f = levelData.fences[i];
+      if (wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h) {
+        return { kind: "fence", id: f.id, obj: f };
+      }
+    }
+    // Check pressure plates
+    for (let i = levelData.plates.length - 1; i >= 0; i--) {
+      const pl = levelData.plates[i];
+      if (wx >= pl.x && wx <= pl.x + pl.w && wy >= pl.y && wy <= pl.y + pl.h) {
+        return { kind: "plate", id: pl.id, obj: pl };
       }
     }
     // Spawn marker
@@ -1816,6 +1864,8 @@ function initGame(canvas, callbacks) {
       for (const w of scData.walls) expand(w.x, w.y, w.w, w.h);
       for (const cl of scData.cliffs || []) expand(cl.x, cl.y, cl.w, cl.h);
       for (const pd of scData.ponds || []) expand(pd.x, pd.y, pd.w, pd.h);
+      for (const f of scData.fences || []) expand(f.x, f.y, f.w, f.h);
+      for (const pl of scData.plates || []) expand(pl.x, pl.y, pl.w, pl.h);
       for (const b of scData.blocks) expand(b.x, b.y, b.w, b.h);
       for (const r of scData.ribbons) expand(r.x, r.y, r.w, r.h);
       for (const d of scData.doors || []) expand(d.x, d.y, d.w, d.h);
@@ -1837,6 +1887,14 @@ function initGame(canvas, callbacks) {
         tctx.beginPath();
         tctx.roundRect(tx(pd.x), ty(pd.y), Math.max(4, pd.w * scale), Math.max(4, pd.h * scale), 6);
         tctx.fill();
+      }
+      tctx.fillStyle = THEME.redDark;
+      for (const f of scData.fences || []) {
+        tctx.fillRect(tx(f.x), ty(f.y), Math.max(2, f.w * scale), Math.max(2, f.h * scale));
+      }
+      tctx.fillStyle = THEME.yellow;
+      for (const pl of scData.plates || []) {
+        tctx.fillRect(tx(pl.x), ty(pl.y), Math.max(3, pl.w * scale), Math.max(3, pl.h * scale));
       }
       tctx.fillStyle = "#A38B91";
       for (const cl of scData.cliffs || []) {
@@ -2887,7 +2945,7 @@ function initGame(canvas, callbacks) {
       return;
     }
 
-    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "locked_door" || editorTool === "cliff" || editorTool === "pond") {
+    if (editorTool === "wall" || editorTool === "ribbon" || editorTool === "block" || editorTool === "door" || editorTool === "locked_door" || editorTool === "sliding_door" || editorTool === "cliff" || editorTool === "pond" || editorTool === "fence") {
       dragAction = {
         type: "draw",
         tool: editorTool,
@@ -2897,6 +2955,15 @@ function initGame(canvas, callbacks) {
         currY: wy,
       };
       canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (editorTool === "plate") {
+      pushUndo();
+      const pl = { id: generateId("plate"), x: snapVal(wx - 26, free), y: snapVal(wy - 26, free), w: 52, h: 52 };
+      levelData.plates.push(pl);
+      setSingleSelection({ kind: "plate", id: pl.id });
+      commitLevelChange();
       return;
     }
 
@@ -3152,6 +3219,10 @@ function initGame(canvas, callbacks) {
       };
       if (action.tool === "locked_door") {
         item.locked = true;
+        levelData.doors.push(item);
+        setSingleSelection({ kind: "door", id: item.id });
+      } else if (action.tool === "sliding_door") {
+        item.sliding = true;
         levelData.doors.push(item);
         setSingleSelection({ kind: "door", id: item.id });
       } else {
@@ -3955,10 +4026,43 @@ function initGame(canvas, callbacks) {
         state.vx += (ix * targetSpeed - state.vx) * accel;
         state.vy += (iy * targetSpeed - state.vy) * accel;
 
-        // Smoothly auto-open UNLOCKED doors when player or companion approaches
+        // Pressure plates: ACTIVE only while player, companion, or a crate is on top!
+        // When ALL pressure plates are held down simultaneously, SLIDING doors slide open from one side.
+        let allPlatesPressed = false;
+        if (runtime.plates.length > 0) {
+          allPlatesPressed = true;
+          for (const pl of runtime.plates) {
+            const wasPressed = pl.pressed;
+            const insideRect = (ax, ay) =>
+              ax >= pl.x + 2 && ax <= pl.x + pl.w - 2 && ay >= pl.y + 2 && ay <= pl.y + pl.h - 2;
+            const occupied =
+              insideRect(state.x, state.y + 10) ||
+              insideRect(companion.x, companion.y + 10) ||
+              runtime.crates.some((c) => insideRect(c.x + c.w / 2, c.y + c.h / 2));
+            pl.pressed = occupied;
+            if (occupied && !wasPressed) {
+              spawnToolBurst(pl.x + pl.w / 2, pl.y + pl.h / 2, THEME.yellow, 8);
+            }
+            const targetAnim = pl.pressed ? 1 : 0;
+            pl.pressAnim += (targetAnim - pl.pressAnim) * (1 - Math.exp(-12 * dt));
+            if (!pl.pressed) allPlatesPressed = false;
+          }
+        }
+
+        // Door animation:
+        // - Locked (yellow) doors: stay shut until unlocked by the Golden Key skill check
+        // - Sliding (wall-colored) doors: slide open from ONE side while ALL pressure plates are pressed
+        // - Normal (red) doors: auto-open when player or companion walks near
         for (const d of runtime.doors) {
           if (d.locked) {
             d.openAmt = 0;
+            continue;
+          }
+          if (d.sliding) {
+            const actorInside =
+              state.x > d.x - 16 && state.x < d.x + d.w + 16 && state.y > d.y - 16 && state.y < d.y + d.h + 16;
+            const targetOpen = allPlatesPressed || (d.openAmt > 0.5 && actorInside) ? 1 : 0;
+            d.openAmt += (targetOpen - d.openAmt) * (1 - Math.exp(-7 * dt));
             continue;
           }
           const cx = d.x + d.w / 2;
@@ -3978,6 +4082,7 @@ function initGame(canvas, callbacks) {
           ...runtime.walls,
           ...runtime.cliffs,
           ...runtime.ponds,
+          ...runtime.fences,
           ...runtime.ribbons.filter((r) => !r.cut),
           ...runtime.blocks.filter((b) => !b.broken),
           ...runtime.doors.filter((d) => d.openAmt < 0.45),
@@ -4489,6 +4594,32 @@ function initGame(canvas, callbacks) {
       ctx.restore();
     }
 
+    // Thin flat floor-tile pressure plates (subtle tile that changes color when stepped on!)
+    if (runtime.plates.length > 0) {
+      for (const pl of runtime.plates) {
+        if (!isRectVisible(pl.x - 4, pl.y - 4, pl.w + 8, pl.h + 8)) continue;
+        // Thin flat outer rim
+        ctx.fillStyle = pl.pressed ? THEME.yellowDark : THEME.concrete;
+        ctx.beginPath();
+        ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 6);
+        ctx.fill();
+
+        // Flush inner tile face (cream/blush idle -> bright glowing yellow when occupied!)
+        ctx.fillStyle = pl.pressed ? THEME.yellow : THEME.cream;
+        ctx.beginPath();
+        ctx.roundRect(pl.x + 4, pl.y + 4, pl.w - 8, pl.h - 8, 4);
+        ctx.fill();
+
+        // Subtle inner cross/diamond inlay so it reads clearly as a pressure tile
+        ctx.fillStyle = pl.pressed ? THEME.white : THEME.wallFront;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.roundRect(pl.x + pl.w * 0.3, pl.y + pl.h * 0.3, pl.w * 0.4, pl.h * 0.4, 3);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // Base cliff pass (behind entities so north cliffs behind characters stay perfect)
     drawCliffsPass(null);
 
@@ -4782,6 +4913,34 @@ function initGame(canvas, callbacks) {
       const dh = getWallHeight(d);
       const horizontal = d.w >= d.h;
       const open = d.locked ? 0 : Math.max(0, Math.min(1, d.openAmt || 0));
+
+      // Wall-colored Sliding Door: slides open cleanly from ONE side (controlled by pressure plates!)
+      if (d.sliding) {
+        ctx.save();
+        if (horizontal) {
+          const panelW = Math.max(0, d.w * (1 - open));
+          if (panelW > 0.5) {
+            ctx.fillStyle = WALL_FRONT_COLOR;
+            ctx.fillRect(d.x + d.w - panelW, d.y + d.h - dh, panelW, dh);
+            ctx.fillStyle = WALL_TOP_COLOR;
+            ctx.fillRect(d.x + d.w - panelW, d.y - dh, panelW, d.h);
+            // Subtle vertical seam line so player notices it can slide!
+            ctx.fillStyle = "rgba(122, 24, 46, 0.2)";
+            ctx.fillRect(d.x + d.w - panelW, d.y + d.h - dh, 2.5, dh);
+          }
+        } else {
+          const panelH = Math.max(0, d.h * (1 - open));
+          if (panelH > 0.5) {
+            ctx.fillStyle = WALL_FRONT_COLOR;
+            ctx.fillRect(d.x, d.y + d.h - dh, d.w, dh);
+            ctx.fillStyle = WALL_TOP_COLOR;
+            ctx.fillRect(d.x, d.y + d.h - panelH - dh, d.w, panelH);
+          }
+        }
+        ctx.restore();
+        return;
+      }
+
       const panelColor = d.locked ? THEME.yellow : THEME.red;
       const frameColor = d.locked ? THEME.yellowDeep : THEME.redDark;
 
@@ -4890,11 +5049,143 @@ function initGame(canvas, callbacks) {
       ctx.fill("nonzero");
     }
 
-    // Depth-sort ribbons, doors, boxes, notes, crates, player, and companion by base Y,
+    const drawFence = (f) => {
+      const horizontal = f.w >= f.h;
+      const postSpacing = 44;
+
+      // Detect solid anchor (wall / cliff / block / door) vs another fence corner
+      const isTouchingSolid = (px, py) => {
+        const pad = 16;
+        const checkList = (arr) => {
+          for (const o of arr) {
+            if (o === f) continue;
+            if (px >= o.x - pad && px <= o.x + o.w + pad && py >= o.y - pad && py <= o.y + o.h + pad) {
+              return true;
+            }
+          }
+          return false;
+        };
+        return (
+          checkList(runtime.walls) ||
+          checkList(runtime.cliffs) ||
+          checkList(runtime.blocks.filter((b) => !b.broken)) ||
+          checkList(runtime.doors)
+        );
+      };
+
+      const isTouchingFence = (px, py) => {
+        const pad = 16;
+        for (const o of runtime.fences) {
+          if (o === f) continue;
+          if (px >= o.x - pad && px <= o.x + o.w + pad && py >= o.y - pad && py <= o.y + o.h + pad) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      // Ribbon pole material: THEME.wallFront posts + THEME.yellow finials!
+      const drawPost = (px, py) => {
+        ctx.fillStyle = "rgba(209, 25, 62, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(px, py + 6, 8, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = WALL_FRONT_COLOR;
+        ctx.beginPath();
+        ctx.roundRect(px - 4.5, py - 22, 9, 28, 4);
+        ctx.fill();
+        ctx.fillStyle = THEME.yellow;
+        ctx.beginPath();
+        ctx.arc(px, py - 23, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      if (horizontal) {
+        const cy = f.y + f.h / 2;
+        const solidL = isTouchingSolid(f.x, cy);
+        const solidR = isTouchingSolid(f.x + f.w, cy);
+        const fenceL = isTouchingFence(f.x, cy);
+        const fenceR = isTouchingFence(f.x + f.w, cy);
+        // Center pole right on a perpendicular 20px fence junction when touching a fence!
+        const x1 = solidL ? f.x : fenceL ? f.x + 10 : f.x + 6;
+        const x2 = solidR ? f.x + f.w : fenceR ? f.x + f.w - 10 : f.x + f.w - 6;
+        const len = Math.max(8, x2 - x1);
+
+        // Double horizontal rails
+        ctx.fillStyle = WALL_FRONT_COLOR;
+        ctx.beginPath();
+        ctx.roundRect(x1, cy - 17, len, 6.5, 2.5);
+        ctx.roundRect(x1, cy - 7, len, 6.5, 2.5);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.cream;
+        ctx.beginPath();
+        ctx.roundRect(x1, cy - 19, len, 5, 2);
+        ctx.roundRect(x1, cy - 9, len, 5, 2);
+        ctx.fill();
+
+        const count = Math.max(2, Math.round(len / postSpacing) + 1);
+        for (let i = 0; i < count; i++) {
+          // Skip end post ONLY when touching a solid wall/cliff/door; horizontal fence owns the single corner pole!
+          if (i === 0 && solidL && !fenceL) continue;
+          if (i === count - 1 && solidR && !fenceR) continue;
+          const px = x1 + (i / (count - 1)) * len;
+          drawPost(px, cy);
+        }
+      } else {
+        const cx = f.x + f.w / 2;
+        const solidT = isTouchingSolid(cx, f.y);
+        const solidB = isTouchingSolid(cx, f.y + f.h);
+        const fenceT = isTouchingFence(cx, f.y);
+        const fenceB = isTouchingFence(cx, f.y + f.h);
+        // Stop vertical rails cleanly right at the horizontal fence's pole (never poke above it!)
+        const y1 = solidT ? f.y : fenceT ? f.y + 4 : f.y + 6;
+        const y2 = solidB ? f.y + f.h : fenceB ? f.y + f.h - 4 : f.y + f.h - 6;
+        const len = Math.max(8, y2 - y1);
+        const count = Math.max(2, Math.round(len / postSpacing) + 1);
+
+        // Interleave back-to-front so each rail sits ON TOP of the pole behind it!
+        for (let i = 0; i < count; i++) {
+          const py = y1 + (i / (count - 1)) * len;
+          const skipPost =
+            (i === 0 && (solidT || fenceT)) ||
+            (i === count - 1 && (solidB || fenceB));
+
+          if (!skipPost) {
+            drawPost(cx, py);
+          }
+
+          if (i < count - 1) {
+            const nextPy = y1 + ((i + 1) / (count - 1)) * len;
+            // Keep each vertical rail starting cleanly below the upper pole's yellow cap!
+            const segTop = i === 0 && fenceT ? py - 6 : py - 12;
+            const segEnd = nextPy - 18;
+            const segH = Math.max(4, segEnd - segTop);
+            ctx.fillStyle = WALL_FRONT_COLOR;
+            ctx.beginPath();
+            ctx.roundRect(cx - 3.5, segTop + 2, 7, segH, 2.5);
+            ctx.fill();
+
+            ctx.fillStyle = THEME.cream;
+            ctx.beginPath();
+            ctx.roundRect(cx - 2.5, segTop, 5, segH, 2);
+            ctx.fill();
+          }
+        }
+      }
+    };
+
+    // Depth-sort ribbons, fences, doors, boxes, notes, crates, player, and companion by base Y,
     // flushing merged wall/block batches in the exact right Y order so walls COVER what's behind them!
     const drawList = [];
     for (const r of runtime.ribbons) {
       if (!r.cut) drawList.push({ y: r.y + r.h, type: "ribbon", obj: r });
+    }
+    for (const f of runtime.fences) {
+      if (isRectVisible(f.x - 10, f.y - 30, f.w + 20, f.h + 40)) {
+        // Sort fences slightly behind doors/gates on the same row so gates sit cleanly on top!
+        drawList.push({ y: f.y + f.h - 2, type: "fence", obj: f });
+      }
     }
     for (const d of runtime.doors) {
       const isOpening = (d.openAmt || 0) > 0.12;
@@ -4925,6 +5216,8 @@ function initGame(canvas, callbacks) {
       flushWallsUpTo(entry.y);
       if (entry.type === "ribbon") {
         drawRibbonBarrier(entry.obj);
+      } else if (entry.type === "fence") {
+        drawFence(entry.obj);
       } else if (entry.type === "door") {
         drawDoor(entry.obj);
       } else if (entry.type === "box") {

@@ -129,7 +129,18 @@
 
     <div class="editor-palette" id="editorPalette" aria-hidden="true">
         <div class="editor-palette-grid">
-            <!-- Row 1: Gifts -->
+            <!-- Row 1: Master Gift first, then tool gifts -->
+            <button class="palette-tile" data-tool="box_master" data-label="Master Gift" aria-label="Master Gift">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="6" y="18" width="36" height="23" rx="5" fill="#FFFFFF"/>
+                    <rect x="20" y="18" width="8" height="23" fill="#FFC756"/>
+                    <rect x="4" y="11" width="40" height="10" rx="4" fill="#D1193E"/>
+                    <rect x="20" y="11" width="8" height="10" fill="#FFC756"/>
+                    <ellipse cx="17" cy="9" rx="6" ry="3.8" fill="#FFC756"/>
+                    <ellipse cx="31" cy="9" rx="6" ry="3.8" fill="#FFC756"/>
+                    <circle cx="24" cy="9" r="3" fill="#D1193E"/>
+                </svg>
+            </button>
             <button class="palette-tile" data-tool="box_scissors" data-label="Scissors" aria-label="Scissors">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <rect x="8" y="18" width="32" height="22" rx="4" fill="#FFFFFF"/>
@@ -173,19 +184,8 @@
                     <circle cx="24" cy="29" r="2" fill="#A8740D"/>
                 </svg>
             </button>
-            <button class="palette-tile" data-tool="box_master" data-label="Master Gift" aria-label="Master Gift">
-                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="6" y="18" width="36" height="23" rx="5" fill="#FFFFFF"/>
-                    <rect x="20" y="18" width="8" height="23" fill="#FFC756"/>
-                    <rect x="4" y="11" width="40" height="10" rx="4" fill="#D1193E"/>
-                    <rect x="20" y="11" width="8" height="10" fill="#FFC756"/>
-                    <ellipse cx="17" cy="9" rx="6" ry="3.8" fill="#FFC756"/>
-                    <ellipse cx="31" cy="9" rx="6" ry="3.8" fill="#FFC756"/>
-                    <circle cx="24" cy="9" r="3" fill="#D1193E"/>
-                </svg>
-            </button>
 
-            <!-- Row 2: Doors, Barriers, Crate & Sign -->
+            <!-- Row 2: Doors, Barriers, Crate & Sliding Door -->
             <button class="palette-tile" data-tool="door" data-label="Door" aria-label="Door">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <rect x="8" y="8" width="32" height="32" rx="5" fill="#B51435"/>
@@ -220,17 +220,24 @@
                     <rect x="13" y="13" width="22" height="14" rx="3" fill="#FFE19E"/>
                 </svg>
             </button>
-            <button class="palette-tile" data-tool="note" data-label="Sign" aria-label="Sign">
+            <button class="palette-tile" data-tool="sliding_door" data-label="Sliding Door" aria-label="Sliding Door">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
-                    <rect x="21" y="24" width="6" height="17" rx="2.5" fill="#B51435"/>
-                    <rect x="7" y="10" width="34" height="20" rx="5" fill="#D1193E"/>
-                    <rect x="10" y="13" width="28" height="14" rx="3" fill="#FAE8EC"/>
-                    <rect x="14" y="17" width="14" height="2.4" rx="1.2" fill="#7A1E32"/>
-                    <rect x="14" y="21.6" width="20" height="2.4" rx="1.2" fill="#7A1E32" opacity="0.7"/>
+                    <rect x="8" y="8" width="32" height="32" rx="5" fill="#E5B2BE"/>
+                    <rect x="12" y="12" width="24" height="28" rx="3" fill="#FFFFFF"/>
+                    <rect x="23" y="12" width="2" height="28" fill="#E5B2BE"/>
+                    <circle cx="19" cy="27" r="2.2" fill="#E5B2BE"/>
+                    <circle cx="29" cy="27" r="2.2" fill="#E5B2BE"/>
                 </svg>
             </button>
 
-            <!-- Row 3: Terrain & Spawn -->
+            <!-- Row 3: Plate (swapped with Sign), Terrain -->
+            <button class="palette-tile" data-tool="plate" data-label="Plate" aria-label="Pressure Plate">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="7" y="7" width="34" height="34" rx="7" fill="#C7B0B5"/>
+                    <rect x="11" y="11" width="26" height="26" rx="5" fill="#FFFFFF"/>
+                    <rect x="17" y="17" width="14" height="14" rx="3" fill="#E5B2BE" opacity="0.55"/>
+                </svg>
+            </button>
             <button class="palette-tile" data-tool="cliff" data-label="Cliff" aria-label="Elevated Cliff">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <rect x="6" y="24" width="36" height="16" rx="3" fill="#8E747B"/>
@@ -265,6 +272,29 @@
                     <rect x="24" y="26" width="7" height="2.2" rx="1.1" fill="#FAE8EC" opacity="0.8"/>
                 </svg>
             </button>
+
+            <!-- Row 4: Sign, Fence, Spawn (last!) -->
+            <button class="palette-tile" data-tool="note" data-label="Sign" aria-label="Sign">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="21" y="24" width="6" height="17" rx="2.5" fill="#B51435"/>
+                    <rect x="7" y="10" width="34" height="20" rx="5" fill="#D1193E"/>
+                    <rect x="10" y="13" width="28" height="14" rx="3" fill="#FAE8EC"/>
+                    <rect x="14" y="17" width="14" height="2.4" rx="1.2" fill="#7A1E32"/>
+                    <rect x="14" y="21.6" width="20" height="2.4" rx="1.2" fill="#7A1E32" opacity="0.7"/>
+                </svg>
+            </button>
+            <button class="palette-tile" data-tool="fence" data-label="Fence" aria-label="Fence">
+                <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
+                    <rect x="6" y="19" width="36" height="4.5" rx="2" fill="#FAE8EC"/>
+                    <rect x="6" y="28" width="36" height="4.5" rx="2" fill="#FAE8EC"/>
+                    <rect x="9" y="13" width="6.5" height="24" rx="2.5" fill="#E5B2BE"/>
+                    <rect x="20.75" y="13" width="6.5" height="24" rx="2.5" fill="#E5B2BE"/>
+                    <rect x="32.5" y="13" width="6.5" height="24" rx="2.5" fill="#E5B2BE"/>
+                    <circle cx="12.25" cy="13" r="3.4" fill="#FFC756"/>
+                    <circle cx="24" cy="13" r="3.4" fill="#FFC756"/>
+                    <circle cx="35.75" cy="13" r="3.4" fill="#FFC756"/>
+                </svg>
+            </button>
             <button class="palette-tile" data-tool="spawn" data-label="Spawn" aria-label="Spawn">
                 <svg class="tile-icon" viewBox="0 0 48 48" aria-hidden="true">
                     <circle cx="24" cy="24" r="14" fill="none" stroke="#1E8E5A" stroke-width="3" stroke-dasharray="5 4"/>
@@ -275,6 +305,6 @@
     </div>
 
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="script.js?v=69"></script>
+    <script src="script.js?v=77"></script>
 </body>
 </html>
